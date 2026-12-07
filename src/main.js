@@ -6,6 +6,9 @@ import * as net from './net.js';
 import * as ads from './ads.js';
 import { drawCave, drawObstacle, paletteAt, phaseIndex, phaseOf } from './art.js';
 import { sfx, unlock, isMuted, setMuted } from './sfx.js';
+import { t, tn, LANG, LANGS, setLang, translateDom, ordinal, flag, countryName, fmtDay } from './i18n.js';
+
+translateDom();
 
 // ---------- dia ----------
 const TZ = 'America/Sao_Paulo';
@@ -20,7 +23,6 @@ function todayKey() {
 const DAY = todayKey();
 const DAY_NUM = Math.round((Date.parse(DAY + 'T00:00:00Z') - Date.parse(LAUNCH + 'T00:00:00Z')) / 86400000) + 1;
 const COUNTRY = ((navigator.language || '').split('-')[1] || '').toUpperCase() || null;
-const COUNTRY_NAME = { BR: 'do Brasil', PT: 'de Portugal', US: 'dos EUA', AR: 'da Argentina', MX: 'do México' };
 
 // ---------- skins ----------
 const SKINS = [
@@ -122,7 +124,7 @@ function hideLoading() {
   setTimeout(() => l.remove(), 700);
 }
 async function load() {
-  $('dayLabel').textContent = `Caverna #${DAY_NUM} · ${DAY.split('-').reverse().join('/')}`;
+  $('dayLabel').textContent = `${t('Caverna #{n}', { n: DAY_NUM })} · ${fmtDay(DAY)}`;
   let real = [];
   if (net.online()) {
     try { real = await net.fetchGhosts(DAY, GEN_VERSION, CONFIG.ghostLimit); }
@@ -136,8 +138,8 @@ async function load() {
   for (let i = 0; i < botCount; i++) pool.push(makeBot(cave, hashStr(DAY) + i * 7919));
   pool.sort(() => Math.random() - 0.5);
   $('ghostLabel').textContent = net.online()
-    ? (real.length >= 5 ? `${real.length} fantasmas na caverna hoje` : 'Seja um dos primeiros fantasmas de hoje')
-    : `${pool.length} fantasmas (modo demo)`;
+    ? (real.length >= 5 ? t('{n} fantasmas na caverna hoje', { n: real.length }) : t('Seja um dos primeiros fantasmas de hoje'))
+    : t('{n} fantasmas (modo demo)', { n: pool.length });
   newRun();
   resetAttract();
   state = 'ready';
@@ -150,13 +152,13 @@ async function load() {
 }
 
 function updateBest() {
-  $('bestLabel').textContent = store.best ? `Seu recorde hoje: ${store.best} m` : '';
+  $('bestLabel').textContent = store.best ? t('Seu recorde hoje: {m} m', { m: store.best }) : '';
   // sequência de dias: acesa se já jogou hoje, apagada (mas visível) se ainda falta jogar para não perder
   const st = streakInfo();
   const el = $('streakPill');
   el.hidden = st.current < 1;
   el.classList.toggle('cold', !st.today);
-  el.title = st.today ? `${st.current} dia(s) seguido(s)` : `Jogue hoje para manter a sequência de ${st.current}`;
+  el.title = st.today ? tn(st.current, '{n} dia seguido', '{n} dias seguidos') : t('Jogue hoje para manter a sequência de {n}', { n: st.current });
   $('streakNum').textContent = st.current;
 }
 
@@ -166,7 +168,7 @@ function renderSkins() {
   for (const s of SKINS) {
     const b = document.createElement('button');
     b.className = 'skin' + (s.id === skin ? ' sel' : '');
-    b.title = s.name;
+    b.title = t(s.name);
     b.style.background = s.color === 'rainbow'
       ? 'conic-gradient(#ff5a5a,#ffd34d,#7ee35a,#4fc3ff,#b36bff,#ff5a5a)' : s.color;
     if (s.premium && !localStorage.getItem('fdd:owned:' + s.id)) {
@@ -175,14 +177,14 @@ function renderSkins() {
     b.onclick = (e) => {
       e.stopPropagation();
       if (s.premium && !localStorage.getItem('fdd:owned:' + s.id)) {
-        toast(`${s.name}: em breve na loja — seu fantasma vai brilhar para todo mundo ✨`);
+        toast(t('{skin}: em breve na loja — seu fantasma vai brilhar para todo mundo ✨', { skin: t(s.name) }));
         return;
       }
       skin = s.id; localStorage.setItem('fdd:skin', skin); if (run) run.skin = skin; renderSkins();
     };
     box.appendChild(b);
   }
-  $('skinName').textContent = `Usando: ${skinById[skin].name}`;
+  $('skinName').textContent = t('Usando: {skin}', { skin: t(skinById[skin].name) });
 }
 
 // ---------- ranking ----------
@@ -193,16 +195,16 @@ function renderNickBox() {
   const box = $('nickBox'); box.innerHTML = '';
   if (!net.online()) return;
   if (nick && !renderNickBox.editing) {
-    box.append('Você aparece como ', Object.assign(document.createElement('b'), { textContent: nick }), ' ');
-    const ch = Object.assign(document.createElement('button'), { className: 'link', textContent: 'trocar' });
+    box.append(t('Você aparece como') + ' ', Object.assign(document.createElement('b'), { textContent: nick }), ' ');
+    const ch = Object.assign(document.createElement('button'), { className: 'link', textContent: t('trocar') });
     ch.onclick = () => { renderNickBox.editing = true; renderNickBox(); };
     box.append(ch);
     return;
   }
-  box.append(nick ? 'Novo apelido:' : 'Escolha um apelido para aparecer no ranking:');
+  box.append(nick ? t('Novo apelido:') : t('Escolha um apelido para aparecer no ranking:'));
   const f = document.createElement('form');
-  const inp = Object.assign(document.createElement('input'), { maxLength: 16, placeholder: 'ex.: Morcego_Veloz', value: nick, autocomplete: 'off' });
-  const ok = Object.assign(document.createElement('button'), { className: 'primary', type: 'submit', textContent: 'Salvar' });
+  const inp = Object.assign(document.createElement('input'), { maxLength: 16, placeholder: t('ex.: Morcego_Veloz'), value: nick, autocomplete: 'off' });
+  const ok = Object.assign(document.createElement('button'), { className: 'primary', type: 'submit', textContent: t('Salvar') });
   f.append(inp, ok);
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -211,12 +213,12 @@ function renderNickBox() {
       nick = await net.setNick(PID, inp.value);
       localStorage.setItem('fdd:nick', nick);
       renderNickBox.editing = false;
-      toast(`Pronto, ${nick}! 🏆`);
+      toast(t('Pronto, {nick}! 🏆', { nick }));
       renderNickBox(); loadRank();
     } catch (err) {
       toast(/impróprio/.test(err.message)
-        ? 'Esse apelido não é permitido. Escolha outro 🙂'
-        : 'Apelido inválido: use de 3 a 16 letras, números, espaço, ponto, _ ou -');
+        ? t('Esse apelido não é permitido. Escolha outro 🙂')
+        : t('Apelido inválido: use de 3 a 16 letras, números, espaço, ponto, _ ou -'));
       ok.disabled = false;
     }
   };
@@ -224,10 +226,10 @@ function renderNickBox() {
 }
 
 async function openRank() {
-  $('rankDay').textContent = `Caverna #${DAY_NUM} · ${DAY.split('-').reverse().join('/')}`;
+  $('rankDay').textContent = `${t('Caverna #{n}', { n: DAY_NUM })} · ${fmtDay(DAY)}`;
   const ct = $('countryTab');
   ct.style.display = COUNTRY ? '' : 'none';
-  ct.textContent = COUNTRY === 'BR' ? '🇧🇷 Brasil' : `Meu país (${COUNTRY})`;
+  ct.textContent = `${flag(COUNTRY)} ${countryName(COUNTRY)}`.trim();
   renderNickBox.editing = false;
   renderNickBox();
   // veio do fim de partida: a corrida entra no ranking agora (e o reviver deixa de valer)
@@ -238,13 +240,13 @@ async function openRank() {
 async function loadRank() {
   const list = $('rankList'); list.innerHTML = '';
   const msg = (t) => { const li = document.createElement('li'); li.className = 'empty'; li.textContent = t; list.append(li); };
-  if (!net.online()) return msg('O ranking precisa do servidor (modo demo).');
-  msg('Carregando…');
+  if (!net.online()) return msg(t('O ranking precisa do servidor (modo demo).'));
+  msg(t('Carregando…'));
   let rows;
   try { rows = await net.fetchTop(DAY, GEN_VERSION, PID, rankScope === 'country' ? COUNTRY : null, 50); }
-  catch { list.innerHTML = ''; return msg('Não deu para carregar o ranking. Tente de novo.'); }
+  catch { list.innerHTML = ''; return msg(t('Não deu para carregar o ranking. Tente de novo.')); }
   list.innerHTML = '';
-  if (!rows.length) return msg(nick ? 'Ninguém no ranking ainda. Jogue e seja o primeiro!' : 'Ninguém no ranking ainda.');
+  if (!rows.length) return msg(nick ? t('Ninguém no ranking ainda. Jogue e seja o primeiro!') : t('Ninguém no ranking ainda.'));
   let lastPos = 0;
   for (const r of rows) {
     if (r.pos > lastPos + 1 && lastPos >= 50) { const g = document.createElement('li'); g.className = 'gap'; g.textContent = '⋯'; list.append(g); }
@@ -254,12 +256,12 @@ async function loadRank() {
     const dot = Object.assign(document.createElement('span'), { className: 'dot' });
     const sk = skinById[r.skin] || SKINS[0];
     dot.style.background = sk.color === 'rainbow' ? 'conic-gradient(#ff5a5a,#ffd34d,#7ee35a,#4fc3ff,#b36bff,#ff5a5a)' : sk.color;
-    const nm = Object.assign(esc(r.nick + (r.me ? ' (você)' : '')), { className: 'nick' });
+    const nm = Object.assign(esc(r.nick + (r.me ? ` (${t('você')})` : '')), { className: 'nick' });
     const ds = Object.assign(document.createElement('span'), { className: 'dist', textContent: `${r.distance} m` });
     li.append(pos, dot, nm, ds);
     list.append(li);
   }
-  if (!rows.some((r) => r.me) && nick) msg('Você ainda não jogou hoje.');
+  if (!rows.some((r) => r.me) && nick) msg(t('Você ainda não jogou hoje.'));
 }
 
 // ---------- seus números (só neste aparelho) ----------
@@ -298,9 +300,9 @@ function renderStats() {
   const total = keys.reduce((a, k) => a + days[k].plays, 0);
   const record = keys.reduce((a, k) => Math.max(a, days[k].best), 0);
   const cells = [
-    [`${streak}🔥`, 'sequência atual'], [bestStreak, 'melhor sequência'],
-    [keys.length, 'dias jogados'], [total, 'partidas'],
-    [`${record} m`, 'recorde de sempre'], [`${days[DAY]?.best ?? 0} m`, 'recorde de hoje'],
+    [`${streak}🔥`, t('sequência atual')], [bestStreak, t('melhor sequência')],
+    [keys.length, t('dias jogados')], [total, t('partidas')],
+    [`${record} m`, t('recorde de sempre')], [`${days[DAY]?.best ?? 0} m`, t('recorde de hoje')],
   ];
   const g = $('statGrid'); g.innerHTML = '';
   for (const [v, l] of cells) {
@@ -315,7 +317,7 @@ function renderStats() {
     if (n < 1) break;
     const li = document.createElement('li');
     li.append(
-      Object.assign(document.createElement('span'), { className: 'nick', textContent: `Caverna #${n} · ${k.slice(8)}/${k.slice(5, 7)}${i === 0 ? ' (hoje)' : ''}` }),
+      Object.assign(document.createElement('span'), { className: 'nick', textContent: `${t('Caverna #{n}', { n })} · ${fmtDay(k, true)}${i === 0 ? ` (${t('hoje')})` : ''}` }),
       Object.assign(document.createElement('span'), { className: 'dist', textContent: days[k] ? `${days[k].best} m` : '—' }),
     );
     h.append(li);
@@ -390,7 +392,7 @@ function offerRevive() {
   stopOffer();
   const left = MAX_REVIVES - run.revives.length;
   $('contDist').innerHTML = `${run.distance}<small>m</small>`;
-  $('contSub').textContent = left === 1 ? 'Última chance de continuar nesta corrida!' : 'Assista a um vídeo e continue de onde bateu';
+  $('contSub').textContent = left === 1 ? t('Última chance de continuar nesta corrida!') : t('Assista a um vídeo e continue de onde bateu');
   const bar = $('contBar');
   bar.classList.remove('run'); void bar.offsetWidth;
   bar.style.setProperty('--t', OFFER_SECS + 's'); bar.classList.add('run');
@@ -430,7 +432,6 @@ function standingAt(m) {
   const below = Math.round(lt * k), ahead = Math.round((n - lo) * k);
   return { others: c.others, below, ahead, pct: Math.round((100 * below) / c.others), few: c.others + 1 < FEW, who: c.who };
 }
-const ordinal = (n) => `${n}º`;
 
 // Barra estilo Wordle: cada quadrado = 10% dos jogadores que você deixou para trás.
 function emojiBar(pct) {
@@ -464,15 +465,15 @@ function renderBar(pct) {
 }
 function standingLine(st) {
   if (!st) return { txt: '', pct: null };
-  if (st.few) return { txt: `Você é o ${ordinal(st.ahead + 1)} de ${st.others + 1} hoje`, pct: null, pos: st.ahead + 1, of: st.others + 1 };
-  return { txt: `Passou ${st.pct}% dos ${st.who}`, pct: st.pct, who: `dos ${st.who}` };
+  if (st.few) return { txt: t('Você é o {pos} de {n} hoje', { pos: ordinal(st.ahead + 1), n: st.others + 1 }), pct: null, pos: st.ahead + 1, of: st.others + 1 };
+  return { txt: st.who === 'fantasmas' ? t('Passou {p}% dos fantasmas', { p: st.pct }) : t('Passou {p}% dos jogadores', { p: st.pct }), pct: st.pct, who: st.who };
 }
 function showOver() {
   const d = run.distance, sc = run.score ?? d;
   const best = Math.max(store.best, d);
   const sk = streakInfo(true).current;
-  $('overDay').textContent = `Caverna #${DAY_NUM}`;
-  $('overStreak').textContent = sk >= 2 ? `${sk} dias seguidos` : '';
+  $('overDay').textContent = t('Caverna #{n}', { n: DAY_NUM });
+  $('overStreak').textContent = sk >= 2 ? t('{n} dias seguidos', { n: sk }) : '';
   $('overStreak').style.display = sk >= 2 ? '' : 'none';
   countUp($('overDist'), d);
   const apply = (line) => {
@@ -481,8 +482,8 @@ function showOver() {
     lastShare = { d, sc, pct: line.pct, who: line.who, pos: line.pos, of: line.of, streak: sk };
   };
   apply(standingLine(standingAt(sc)));
-  $('overNote').textContent = run.revives.length ? `Com ${run.revives.length} ${run.revives.length > 1 ? 'revives' : 'reviver'}` : '';
-  $('overBest').textContent = d >= store.best && store.plays ? 'Novo recorde do dia!' : `Recorde de hoje: ${best} m`;
+  $('overNote').textContent = run.revives.length ? tn(run.revives.length, 'Com {n} reviver', 'Com {n} revives') : '';
+  $('overBest').textContent = d >= store.best && store.plays ? t('Novo recorde do dia!') : t('Recorde de hoje: {m} m', { m: best });
   $('overBest').classList.toggle('rec', d >= store.best && !!store.plays);
   $('reviveRow').style.display = canRevive() ? 'flex' : 'none';
   show('over');
@@ -491,13 +492,13 @@ function showOver() {
     net.fetchStanding(DAY, GEN_VERSION, PID, sc, COUNTRY).then((r) => {
       if (!r || run !== mine || state !== 'dead') return;
       const others = Number(r.others), cOthers = Number(r.country_others);
-      if (COUNTRY && COUNTRY_NAME[COUNTRY] && cOthers + 1 >= FEW) {
+      if (COUNTRY && cOthers + 1 >= FEW) {
         const p = Math.round((100 * Number(r.country_below)) / cOthers);
-        apply({ txt: `Passou ${p}% ${COUNTRY_NAME[COUNTRY]}`, pct: p, who: COUNTRY_NAME[COUNTRY] });
+        apply({ txt: t('Passou {p}% dos jogadores {flag}', { p, flag: flag(COUNTRY) }).trim(), pct: p, who: 'country' });
       } else if (others > 0) {
         apply(standingLine({ others, below: Number(r.below), ahead: Number(r.ahead), pct: Math.round((100 * Number(r.below)) / others), few: others + 1 < FEW, who: 'jogadores' }));
       } else {
-        apply({ txt: 'Você é o primeiro fantasma de hoje!', pct: null, pos: 1, of: 1 });
+        apply({ txt: t('Você é o primeiro fantasma de hoje!'), pct: null, pos: 1, of: 1 });
       }
     }).catch(() => {});
   }
@@ -569,16 +570,16 @@ function share() {
   $('reviveRow').style.display = 'none';
   const url = CONFIG.shareUrl || location.origin + location.pathname;
   const L = lastShare;
-  const lines = [`Wisp! #${DAY_NUM} 👻`, L.sc < L.d ? `Cheguei a ${L.sc} m (e a ${L.d} m revivendo)` : `Cheguei a ${L.d} m`];
-  if (L.pct !== null && L.pct !== undefined) lines.push(`Passei ${L.pct}% ${L.who}`, emojiBar(L.pct));
-  else if (L.pos) lines.push(`Fiquei em ${ordinal(L.pos)} de ${L.of} hoje`);
-  if (L.streak >= 2) lines.push(`🔥 ${L.streak} dias seguidos`);
+  const lines = [`Wisp! #${DAY_NUM} 👻`, L.sc < L.d ? t('Cheguei a {s} m (e a {d} m revivendo)', { s: L.sc, d: L.d }) : t('Cheguei a {d} m', { d: L.d })];
+  if (L.pct !== null && L.pct !== undefined) lines.push((L.who === 'country' ? t('Passei {p}% dos jogadores {flag}', { p: L.pct, flag: flag(COUNTRY) }) : L.who === 'fantasmas' ? t('Passei {p}% dos fantasmas', { p: L.pct }) : t('Passei {p}% dos jogadores', { p: L.pct })).trim(), emojiBar(L.pct));
+  else if (L.pos) lines.push(t('Fiquei em {pos} de {n} hoje', { pos: ordinal(L.pos), n: L.of }));
+  if (L.streak >= 2) lines.push(`🔥 ${t('{n} dias seguidos', { n: L.streak })}`);
   lines.push(url);
   const text = lines.join('\n');
   const NativeShare = ads.native && window.Capacitor.Plugins.Share;
   if (NativeShare) NativeShare.share({ text }).catch(() => {});
   else if (navigator.share) navigator.share({ text }).catch(() => {});
-  else navigator.clipboard?.writeText(text).then(() => toast('Copiado! Cole no WhatsApp 📋'), () => toast(text));
+  else navigator.clipboard?.writeText(text).then(() => toast(t('Copiado! Cole no WhatsApp 📋')), () => toast(text));
 }
 
 function fakeAd(seconds, why) {
@@ -620,10 +621,10 @@ function tick() {
   const m = meters(player.x);
   if (m >= lastMeter + 100) { lastMeter = m - (m % 100); banners.push({ kind: 'meter', text: `${lastMeter} m`, t: 0 }); sfx('meter'); }
   const ph = phaseIndex(player.x);
-  if (ph > curPhase) { curPhase = ph; banners.push({ kind: 'phase', text: `Fase ${ph + 1}`, sub: phaseOf(ph).name, t: 0 }); sfx('phase'); }
+  if (ph > curPhase) { curPhase = ph; banners.push({ kind: 'phase', text: t('Fase {n}', { n: ph + 1 }), sub: t(phaseOf(ph).name), t: 0 }); sfx('phase'); }
   if (!recordShown && store.best >= 20 && m > store.best) {
     recordShown = true;
-    banners.push({ kind: 'record', text: 'Novo recorde!', t: 0 });
+    banners.push({ kind: 'record', text: t('Novo recorde!'), t: 0 });
     confetti(player.x, player.y);
     sfx('record');
   }
@@ -634,7 +635,7 @@ function tick() {
       const next = PCT_MARKS.find((p) => p > pctMark && live.pct >= p);
       if (next) {
         pctMark = PCT_MARKS.filter((p) => p <= live.pct).pop();
-        if (m > 5) { banners.push({ kind: 'pct', text: `À frente de ${pctMark}%!`, t: 0 }); sfx('meter'); }
+        if (m > 5) { banners.push({ kind: 'pct', text: t('À frente de {p}%!', { p: pctMark }), t: 0 }); sfx('meter'); }
       }
     }
   }
@@ -781,9 +782,10 @@ function render() {
     ctx.textAlign = 'center';
     hudText(`${meters(player.x)} m`, cw / 2, top + 44, 46);
     let sub;
-    if (live && live.few) sub = `Passou ${live.below} de ${live.others} ${live.who}`;
-    else if (live) sub = `À frente de ${live.pct}% dos ${live.who}`;
-    else sub = `${alive} fantasmas no ar`;
+    const gh = live && live.who === 'fantasmas';
+    if (live && live.few) sub = t(gh ? 'Passou {b} de {n} fantasmas' : 'Passou {b} de {n} jogadores', { b: live.below, n: live.others });
+    else if (live) sub = t(gh ? 'À frente de {p}% dos fantasmas' : 'À frente de {p}% dos jogadores', { p: live.pct });
+    else sub = t('{n} fantasmas no ar', { n: alive });
     ctx.font = `600 15px ${BODY}`; ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(20,12,38,.85)'; ctx.lineWidth = 4; ctx.strokeText(sub, cw / 2, top + 69);
     ctx.fillStyle = live && !live.few ? '#b8ffdc' : 'rgba(255,255,255,.85)';
@@ -793,7 +795,7 @@ function render() {
   if (state === 'armed') {
     ctx.textAlign = 'center';
     ctx.globalAlpha = 0.65 + 0.35 * Math.abs(Math.sin(frameT / 20));
-    hudText('Segure para voar', cw / 2, ch / 2 + 86, 26);
+    hudText(t('Segure para voar'), cw / 2, ch / 2 + 86, 26);
     ctx.globalAlpha = 1;
   }
   if (state === 'countdown') {
@@ -856,13 +858,13 @@ function drawYou(s) {
   ctx.save();
   ctx.globalAlpha = a;
   ctx.font = `${14 * k}px ${DISPLAY}`; ctx.textAlign = 'center';
-  const w = ctx.measureText('VOCÊ').width + 18 * k, h = 24 * k;
+  const w = ctx.measureText(t('VOCÊ')).width + 18 * k, h = 24 * k;
   ctx.fillStyle = '#d9a514';
   ctx.beginPath(); ctx.roundRect(x - w / 2, y - h - 5 * k, w, h, 12 * k); ctx.fill();
   ctx.fillStyle = '#ffd34d';
   ctx.beginPath(); ctx.roundRect(x - w / 2, y - h - 8 * k, w, h, 12 * k); ctx.fill();
   ctx.beginPath(); ctx.moveTo(x - 6 * k, y - 9 * k); ctx.lineTo(x + 6 * k, y - 9 * k); ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#2a1a00'; ctx.fillText('VOCÊ', x, y - 15 * k);
+  ctx.fillStyle = '#2a1a00'; ctx.fillText(t('VOCÊ'), x, y - 15 * k);
   if (state === 'armed') {
     // anel pulsando enquanto espera o primeiro toque
     const p = (frameT % 60) / 60;
@@ -968,23 +970,33 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('button');
   if (b && b.id !== 'playBtn' && b.id !== 'againBtn') sfx('click');
 }, { capture: true });
-function paintMute() { $('muteBtn').classList.toggle('off', isMuted()); $('muteBtn').setAttribute('aria-label', isMuted() ? 'Ligar som' : 'Desligar som'); }
+function paintMute() { $('muteBtn').classList.toggle('off', isMuted()); $('muteBtn').setAttribute('aria-label', isMuted() ? t('Ligar som') : t('Desligar som')); }
 $('muteBtn').onclick = (e) => { e.stopPropagation(); setMuted(!isMuted()); paintMute(); };
 paintMute();
 
 $('playBtn').onclick = (e) => { e.stopPropagation(); sfx('play'); arm(); };
 $('againBtn').onclick = () => { input.down = false; sfx('play'); playAgain(); };
 $('shareBtn').onclick = share;
+// idiomas (na tela de ajuda)
+function renderLangs() {
+  const box = $('langs'); box.innerHTML = '';
+  for (const [code, name] of LANGS) {
+    const b = Object.assign(document.createElement('button'), { className: 'tab' + (code === LANG ? ' on' : ''), textContent: name });
+    b.onclick = (e) => { e.stopPropagation(); if (code !== LANG) setLang(code); };
+    box.append(b);
+  }
+}
+renderLangs();
 $('reviveBtn').onclick = revive;
 $('contBtn').onclick = revive;
 $('contNo').onclick = declineRevive;
 $('menuBtn').onclick = toMenu;
 document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); go(b.dataset.go); }; });
 document.querySelectorAll('[data-back]').forEach((b) => { b.onclick = back; });
-document.querySelectorAll('.tab').forEach((t) => {
+document.querySelectorAll('.tab[data-scope]').forEach((t) => {
   t.onclick = () => {
     rankScope = t.dataset.scope;
-    document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === t));
+    document.querySelectorAll('.tab[data-scope]').forEach((x) => x.classList.toggle('on', x === t));
     loadRank();
   };
 });

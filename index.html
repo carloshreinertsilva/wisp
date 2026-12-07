@@ -224,15 +224,15 @@
     <div class="word"><span class="back">Wisp!</span><span class="mid">Wisp<span class="bang">!</span></span><span class="front">Wisp<span class="bang">!</span></span></div>
   </div>
   <div class="loadbar"><i></i></div>
-  <div class="loadcap">ACENDENDO A CAVERNA</div>
+  <div class="loadcap" data-t>ACENDENDO A CAVERNA</div>
 </div>
 
 <canvas id="game"></canvas>
 
 <div id="start" class="screen">
   <div class="topbar">
-    <div class="pill"><span class="dot"></span><span id="dayLabel">carregando…</span><span class="streak" id="streakPill" hidden><svg class="ico"><use href="#i-flame"/></svg><b id="streakNum">0</b></span></div>
-    <button class="iconbtn" id="muteBtn" aria-label="Desligar som"><svg class="ico on-ico"><use href="#i-sound"/></svg><svg class="ico off-ico"><use href="#i-mute"/></svg></button>
+    <div class="pill"><span class="dot"></span><span id="dayLabel" data-t>carregando…</span><span class="streak" id="streakPill" hidden><svg class="ico"><use href="#i-flame"/></svg><b id="streakNum">0</b></span></div>
+    <button class="iconbtn" id="muteBtn" aria-label="Desligar som" data-t-aria><svg class="ico on-ico"><use href="#i-sound"/></svg><svg class="ico off-ico"><use href="#i-mute"/></svg></button>
   </div>
   <div class="title-mid">
     <div class="logo">
@@ -242,64 +242,65 @@
       <svg class="star" style="right:-22px;bottom:20px;width:14px;height:14px;animation-delay:1.5s" aria-hidden="true"><use href="#i-star"/></svg>
       <h1 class="word" aria-label="Wisp!"><span class="back">Wisp!</span><span class="mid">Wisp<span class="bang">!</span></span><span class="front">Wisp<span class="bang">!</span></span></h1>
     </div>
-    <p class="tagline">Uma caverna nova por dia. Você voa junto com os fantasmas de quem já jogou.</p>
-    <button class="playbtn" id="playBtn" disabled><svg class="ico"><use href="#i-play"/></svg>JOGAR</button>
+    <p class="tagline" data-t>Uma caverna nova por dia. Você voa junto com os fantasmas de quem já jogou.</p>
+    <button class="playbtn" id="playBtn" disabled><svg class="ico"><use href="#i-play"/></svg><span data-t>JOGAR</span></button>
     <div class="meta"><span id="ghostLabel">&nbsp;</span><span id="bestLabel"></span></div>
   </div>
   <div class="bottom">
     <nav class="dock">
-      <button data-go="rank"><span class="well c1"><svg class="ico"><use href="#i-trophy"/></svg></span>Ranking</button>
-      <button data-go="stats"><span class="well c2"><svg class="ico"><use href="#i-bars"/></svg></span>Números</button>
-      <button data-go="skinsScr"><span class="well c3"><svg class="ico"><use href="#i-palette"/></svg></span>Skins</button>
-      <button data-go="help"><span class="well c4"><svg class="ico"><use href="#i-help"/></svg></span>Ajuda</button>
+      <button data-go="rank"><span class="well c1"><svg class="ico"><use href="#i-trophy"/></svg></span><span data-t>Ranking</span></button>
+      <button data-go="stats"><span class="well c2"><svg class="ico"><use href="#i-bars"/></svg></span><span data-t>Números</span></button>
+      <button data-go="skinsScr"><span class="well c3"><svg class="ico"><use href="#i-palette"/></svg></span><span data-t>Skins</span></button>
+      <button data-go="help"><span class="well c4"><svg class="ico"><use href="#i-help"/></svg></span><span data-t>Ajuda</span></button>
     </nav>
-    <button class="link" id="adPrivacy" hidden>Privacidade dos anúncios</button>
+    <button class="link" id="adPrivacy" hidden data-t>Privacidade dos anúncios</button>
   </div>
 </div>
 
 <div id="rank" class="screen dim">
   <div class="card">
-    <h2><svg class="ico" style="color:var(--accent)"><use href="#i-trophy"/></svg>Ranking de hoje</h2>
+    <h2><svg class="ico" style="color:var(--accent)"><use href="#i-trophy"/></svg><span data-t>Ranking de hoje</span></h2>
     <div class="sub" id="rankDay"></div>
-    <div class="tabs"><button class="tab on" data-scope="all">Geral</button><button class="tab" data-scope="country" id="countryTab">Meu país</button></div>
+    <div class="tabs"><button class="tab on" data-scope="all" data-t>Geral</button><button class="tab" data-scope="country" id="countryTab" data-t>Meu país</button></div>
     <div id="nickBox" class="nickbox"></div>
     <ol class="list" id="rankList"></ol>
-    <div class="row"><button class="ghost" data-back>Voltar</button></div>
+    <div class="row"><button class="ghost" data-back data-t>Voltar</button></div>
   </div>
 </div>
 
 <div id="stats" class="screen dim">
   <div class="card">
-    <h2><svg class="ico" style="color:#5cf0a8"><use href="#i-bars"/></svg>Seus números</h2>
+    <h2><svg class="ico" style="color:#5cf0a8"><use href="#i-bars"/></svg><span data-t>Seus números</span></h2>
     <div class="statgrid" id="statGrid"></div>
-    <div class="sub left">Últimos 7 dias</div>
+    <div class="sub left" data-t>Últimos 7 dias</div>
     <ol class="list" id="history"></ol>
-    <div class="row"><button class="ghost" data-back>Voltar</button></div>
+    <div class="row"><button class="ghost" data-back data-t>Voltar</button></div>
   </div>
 </div>
 
 <div id="skinsScr" class="screen dim">
   <div class="card">
-    <h2><svg class="ico" style="color:#ff7ae0"><use href="#i-palette"/></svg>Skins</h2>
-    <div class="sub">Sua skin aparece no seu fantasma para todo mundo que joga depois de você.</div>
+    <h2><svg class="ico" style="color:#ff7ae0"><use href="#i-palette"/></svg><span data-t>Skins</span></h2>
+    <div class="sub" data-t>Sua skin aparece no seu fantasma para todo mundo que joga depois de você.</div>
     <div class="skins" id="skins"></div>
     <div class="sub" id="skinName"></div>
-    <div class="row"><button class="ghost" data-back>Voltar</button></div>
+    <div class="row"><button class="ghost" data-back data-t>Voltar</button></div>
   </div>
 </div>
 
 <div id="help" class="screen dim">
   <div class="card">
-    <h2><svg class="ico" style="color:#8fb8ff"><use href="#i-help"/></svg>Como jogar</h2>
+    <h2><svg class="ico" style="color:#8fb8ff"><use href="#i-help"/></svg><span data-t>Como jogar</span></h2>
     <ol class="help">
-      <li><b>Segure</b> para subir, <b>solte</b> para descer. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.</li>
-      <li>Uma caverna nova todo dia à meia-noite (Brasília), <b>igual para todo mundo</b>. A cada 150 m ela muda de fase.</li>
-      <li>Os bonequinhos transparentes são <b>fantasmas</b> de quem já jogou hoje. Os ✕ marcam onde eles bateram.</li>
-      <li>O seu fantasma também aparece para os próximos jogadores. Capriche na skin!</li>
-      <li>Escolha um apelido para entrar no ranking do dia e compartilhe seu resultado.</li>
+      <li data-t><b>Segure</b> para subir, <b>solte</b> para descer. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.</li>
+      <li data-t>Uma caverna nova todo dia à meia-noite (Brasília), <b>igual para todo mundo</b>. A cada 150 m ela muda de fase.</li>
+      <li data-t>Os bonequinhos transparentes são <b>fantasmas</b> de quem já jogou hoje. Os ✕ marcam onde eles bateram.</li>
+      <li data-t>O seu fantasma também aparece para os próximos jogadores. Capriche na skin!</li>
+      <li data-t>Escolha um apelido para entrar no ranking do dia e compartilhe seu resultado.</li>
     </ol>
-    <div class="small"><a href="https://fase-do-dia.vercel.app/privacidade.html" target="_blank" rel="noopener" style="color:inherit">Política de privacidade</a></div>
-    <div class="row"><button class="ghost" data-back>Voltar</button></div>
+    <div class="tabs langs" id="langs"></div>
+    <div class="small"><a href="https://fase-do-dia.vercel.app/privacidade.html" target="_blank" rel="noopener" style="color:inherit" data-t>Política de privacidade</a></div>
+    <div class="row"><button class="ghost" data-back data-t>Voltar</button></div>
   </div>
 </div>
 
@@ -312,32 +313,32 @@
     <div class="bar" id="overBar"></div>
     <div class="note" id="overNote"></div>
     <div class="sub" id="overBest"></div>
-    <div class="row" id="reviveRow"><button class="revive" id="reviveBtn">▶ Reviver (assistir vídeo)</button></div>
+    <div class="row" id="reviveRow"><button class="revive" id="reviveBtn" data-t>▶ Reviver (assistir vídeo)</button></div>
     <div class="row">
-      <button class="primary" id="shareBtn">Compartilhar</button>
-      <button class="ghost" id="againBtn">Jogar de novo</button>
+      <button class="primary" id="shareBtn" data-t>Compartilhar</button>
+      <button class="ghost" id="againBtn" data-t>Jogar de novo</button>
     </div>
     <div class="row slim">
-      <button class="link" data-go="rank">Ranking</button>
-      <button class="link" id="menuBtn">Menu</button>
+      <button class="link" data-go="rank" data-t>Ranking</button>
+      <button class="link" id="menuBtn" data-t>Menu</button>
     </div>
   </div>
 </div>
 
 <div id="cont" class="screen dim">
   <div class="card">
-    <h2>Continuar?</h2>
+    <h2 data-t>Continuar?</h2>
     <div class="big" id="contDist">0<small>m</small></div>
     <div class="sub" id="contSub">Assista a um vídeo e continue de onde bateu</div>
     <div class="ctimer"><i id="contBar"></i></div>
-    <div class="row"><button class="revive" id="contBtn">▶ Continuar (vídeo)</button></div>
-    <div class="row slim"><button class="link" id="contNo">Não, ver resultado</button></div>
+    <div class="row"><button class="revive" id="contBtn" data-t>▶ Continuar (vídeo)</button></div>
+    <div class="row slim"><button class="link" id="contNo" data-t>Não, ver resultado</button></div>
   </div>
 </div>
 
 <div id="ad" class="screen dim">
   <div class="card">
-    <div class="sub">Anúncio simulado</div>
+    <div class="sub" data-t>Anúncio simulado</div>
     <div class="big" id="adCount">3</div>
     <div class="small" id="adWhy"></div>
   </div>

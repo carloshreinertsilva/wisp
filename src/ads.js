@@ -1,6 +1,7 @@
 // Anúncios: no app (Android/iOS) usa o Google AdMob; no site continua com as telas simuladas.
 // O plugin nativo chega pelo Capacitor (window.Capacitor.Plugins.AdMob), sem bundler.
 import { CONFIG } from '../config.js';
+import { t } from './i18n.js';
 
 const Cap = window.Capacitor;
 export const native = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
@@ -61,7 +62,7 @@ function once(event, fn) {
 
 // Mostra o vídeo com recompensa. Resolve true se a pessoa ganhou a recompensa (assistiu até o fim).
 export function showRewarded(fakeAd) {
-  if (!native) return fakeAd(3, 'Vídeo com recompensa: reviver').then(() => true);
+  if (!native) return fakeAd(3, t('Vídeo com recompensa: reviver')).then(() => true);
   if (!rewardedLoaded) return Promise.resolve(false);
   rewardedLoaded = false;
   return new Promise((resolve) => {
@@ -77,7 +78,7 @@ export function showRewarded(fakeAd) {
 
 // Intersticial entre partidas. Sempre resolve (mostrando ou não).
 export function showInterstitial(fakeAd) {
-  if (!native) return fakeAd(2, 'Intersticial entre partidas');
+  if (!native) return fakeAd(2, t('Intersticial entre partidas'));
   if (!interstitialLoaded) { loadInterstitial(); return Promise.resolve(); }
   interstitialLoaded = false;
   return new Promise((resolve) => {

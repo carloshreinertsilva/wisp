@@ -1,7 +1,8 @@
 // Gera as imagens da ficha da Play Store a partir do jogo de verdade, com o Chrome sem janela (DevTools Protocol).
 //   1) suba o servidor local na pasta do projeto (python -m http.server 5173)
 //   2) node scripts/loja-imagens.mjs
-// Saída em loja/: destaque-1024x500.png e captura-1..5.png (1080x1920). As capturas cruas ficam em loja/capturas/.
+// Saída em loja/ (português) e em loja/en/ e loja/es/: destaque-1024x500.png e captura-1..5.png (1080x1920).
+// As capturas cruas ficam em capturas/ dentro de cada pasta. Só alguns idiomas: LANGS=en,es node scripts/loja-imagens.mjs
 // O jogo roda com ?debug (nada é enviado ao servidor) e com dados de exemplo para o percentil e a sequência.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -11,7 +12,6 @@ import { join } from 'node:path';
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const BASE = 'http://localhost:5173';
 const OUT = new URL('../loja/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
-mkdirSync(join(OUT, 'capturas'), { recursive: true });
 const PORT = 9333;
 const prof = join(tmpdir(), 'wisp-loja-chrome');
 rmSync(prof, { recursive: true, force: true });
@@ -79,69 +79,106 @@ await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `
     };
   }` });
 
+// textos das molduras e do destaque, por idioma
+const TEXTOS = {
+  pt: {
+    tag: 'Uma caverna nova por dia', sub: 'Voe junto com os fantasmas de quem já jogou',
+    caps: [
+      ['Uma caverna *nova*|todo dia', 'A mesma caverna para todo mundo'],
+      ['Voe com os *fantasmas*|de quem já jogou', 'Cada fantasma é a corrida de outra pessoa'],
+      ['Suba de fase e|passe *todo mundo*', 'Ametista, esmeralda, lava, gelo e mais'],
+      ['Compare e *desafie*|seus amigos', 'Compartilhe seu resultado no WhatsApp'],
+      ['Escolha o seu|*fantasma*', 'Visuais para todos os gostos'],
+    ],
+  },
+  en: {
+    tag: 'A new cave every day', sub: 'Fly alongside the ghosts of everyone who played',
+    caps: [
+      ['A *new* cave|every day', 'The same cave for everyone'],
+      ['Fly with the *ghosts*|of other players', 'Every ghost is someone else’s run'],
+      ['Clear stages and|pass *everyone*', 'Amethyst, emerald, lava, ice and more'],
+      ['Compare and|*challenge* friends', 'Share your result with friends'],
+      ['Pick your|*ghost*', 'Looks for every taste'],
+    ],
+  },
+  es: {
+    tag: 'Una cueva nueva cada día', sub: 'Vuela junto a los fantasmas de quienes ya jugaron',
+    caps: [
+      ['Una cueva *nueva*|cada día', 'La misma cueva para todos'],
+      ['Vuela con los *fantasmas*|de otros jugadores', 'Cada fantasma es la partida de otra persona'],
+      ['Sube de fase y|supera a *todos*', 'Amatista, esmeralda, lava, hielo y más'],
+      ['Compara y *reta*|a tus amigos', 'Comparte tu resultado en WhatsApp'],
+      ['Elige tu|*fantasma*', 'Estilos para todos los gustos'],
+    ],
+  },
+};
+const CORES = ['#5a3bb0', '#6a3bb8', '#a0402a', '#3b5bb0', '#8a3bb0'];
+const ARQS = ['1-menu', '2-largada', '3-fase', '4-resultado', '5-skins'];
+
 const autopilot = `window.__ap = setInterval(() => { const F = window.__fdd, p = F.player; if (!p || F.state !== 'playing') return;
   p.inv = 5; const mid = (F.cave.topAt(p.x + 40) + F.cave.botAt(p.x + 40)) / 2; F.input.down = p.y + p.vy * 8 > mid; }, 4); 1`;
 const meters = `Math.floor((window.__fdd.player.x - 200) / 20)`;
 
+async function idioma(lang) {
+const dir = lang === 'pt' ? '' : lang + '/';
+mkdirSync(join(OUT, dir, 'capturas'), { recursive: true });
+const tx = TEXTOS[lang];
 // ---------- capturas do celular (400x800 com densidade 2 = 800x1600) ----------
 await view(400, 800, 2);
-await go(`${BASE}/?debug&bots=150`);
+await go(`${BASE}/?debug&bots=150&lang=${lang}`);
 await until(`window.__fdd && window.__fdd.state === 'ready' && document.getElementById('loading').classList.contains('done')`);
 await sleep(3200);
-await shot('capturas/1-menu.png');
+await shot(dir + 'capturas/1-menu.png');
 
 await js(`document.getElementById('playBtn').click(); 1`);
 await sleep(200);
 await js(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); 1`);
 await js(autopilot);
 await until(`window.__fdd.player.f >= 118`);
-await shot('capturas/2-largada.png');
+await shot(dir + 'capturas/2-largada.png');
 
 await until(`${meters} >= 346`, 90000);
-await shot('capturas/3-fase.png');
+await shot(dir + 'capturas/3-fase.png');
 
 await js(`clearInterval(window.__ap); window.__fdd.player.inv = 0; window.__fdd.input.down = false; 1`);
 await until(`window.__fdd.state === 'dead'`);
 await sleep(3400);
-await shot('capturas/4-resultado.png');
+await shot(dir + 'capturas/4-resultado.png');
 
 await js(`document.getElementById('menuBtn').click(); 1`);
 await until(`window.__fdd.state === 'ready'`);
 await sleep(600);
 await js(`document.querySelector('[data-go="skinsScr"]').click(); 1`);
 await sleep(900);
-await shot('capturas/5-skins.png');
+await shot(dir + 'capturas/5-skins.png');
 
 // ---------- fundo da imagem de destaque: a vitrine do menu, sem a interface ----------
 await view(1024, 500, 1, false);
-await go(`${BASE}/?debug&bots=150`);
+await go(`${BASE}/?debug&bots=150&lang=${lang}`);
 await until(`window.__fdd && window.__fdd.state === 'ready' && document.getElementById('loading').classList.contains('done')`);
 await js(`document.querySelectorAll('.screen').forEach((e) => { e.style.visibility = 'hidden'; });
   (function loop() { const a = window.__fdd.attract; if (a) window.__camX = a.camX - ${Number(process.env.DESTAQUE_K || 520)}; requestAnimationFrame(loop); })(); 1`);
 await sleep(2500);
-await shot('capturas/fundo-destaque.png');
+await shot(dir + 'capturas/fundo-destaque.png');
 
-await go(`${BASE}/loja/destaque.html`);
+await go(`${BASE}/loja/destaque.html?${new URLSearchParams({ tag: tx.tag, sub: tx.sub, bg: `${dir ? '../loja/' + dir : ''}capturas/fundo-destaque.png` })}`);
 await js(`document.fonts.ready.then(() => 1)`);
 await sleep(300);
-await shot('destaque-1024x500.png');
+await shot(dir + 'destaque-1024x500.png');
 
 // ---------- molduras com título (1080x1920) ----------
-const CAPS = [
-  ['1-menu', 'Uma caverna *nova*|todo dia', 'A mesma caverna para todo mundo', '#5a3bb0'],
-  ['2-largada', 'Voe com os *fantasmas*|de quem já jogou', 'Cada fantasma é a corrida de outra pessoa', '#6a3bb8'],
-  ['3-fase', 'Suba de fase e|passe *todo mundo*', 'Ametista, esmeralda, lava, gelo e mais', '#a0402a'],
-  ['4-resultado', 'Compare e *desafie*|seus amigos', 'Compartilhe seu resultado no WhatsApp', '#3b5bb0'],
-  ['5-skins', 'Escolha o seu|*fantasma*', 'Visuais para todos os gostos', '#8a3bb0'],
-];
+const CAPS = tx.caps.map(([t, s], i) => [ARQS[i], t, s, CORES[i]]);
 await view(1080, 1920, 1, false);
 for (const [i, [f, t, s, c]] of CAPS.entries()) {
-  const q = new URLSearchParams({ img: `capturas/${f}.png`, t, s, c });
+  const q = new URLSearchParams({ img: `${dir ? dir : ''}capturas/${f}.png`, t, s, c });
   await go(`${BASE}/loja/captura.html?${q}`);
   await js(`Promise.all([document.fonts.ready, new Promise((r) => { const i = document.getElementById('i'); i.complete ? r() : i.onload = r; })]).then(() => 1)`);
   await sleep(200);
-  await shot(`captura-${i + 1}.png`);
+  await shot(`${dir}captura-${i + 1}.png`);
 }
+}
+
+for (const lang of (process.env.LANGS || 'pt,en,es').split(',')) await idioma(lang);
 
 ws.close();
 chrome.kill();

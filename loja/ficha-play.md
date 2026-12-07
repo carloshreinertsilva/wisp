@@ -63,3 +63,68 @@ As capturas usam números de exemplo para o percentil (1.843 jogadores) e para a
     - *Informações e desempenho do app → diagnóstico*: coletado pelo AdMob/SDK do Google, para publicidade e análise.
 - **ID de publicidade:** sim, usado para anúncios (AdMob).
 - **App de notícias / governo / saúde / financeiro:** não.
+
+---
+
+# Traduções da ficha (en-US e es-419)
+Imagens: `loja/en/` e `loja/es/` (mesmos nomes da pasta `loja/`), geradas por `scripts/loja-imagens.mjs`.
+
+## en-US
+- **App name:** `Wisp!`
+- **Short description (até 80):** A new cave every day. Hold to fly and pass everyone's ghosts!
+
+**Full description:**
+
+A new cave is born every day, the same one for everybody. You have one finger, a little ghost and one mission: go as far as you can.
+
+Hold the screen to rise, let go to fall. Easy to learn, hard to put down.
+
+👻 FLY WITH THE GHOSTS OF EVERYONE WHO PLAYED
+Every other player's run becomes a ghost that flies right next to you. See where everyone crashed and pass them one by one. The more people play, the fuller the cave gets.
+
+🏆 COMPARE AND CHALLENGE
+After every run you see how many players you left behind and your spot in today's ranking. Share your result with friends and dare them to beat you.
+
+💎 CLIMB THE STAGES
+Every 150 meters the cave changes: Amethyst Grotto, Emerald Mine, Lava Rift, Blue Glacier, Neon Reef and Golden Abyss. Each stage is faster than the last.
+
+🔥 COME BACK TOMORROW
+At midnight the cave changes and the ranking starts over. Play every day to keep your streak alive.
+
+✨ YOUR STYLE
+Pick your ghost's color. It shows up for everyone who plays after you.
+
+• Quick runs, perfect for the coffee line
+• No sign-up: just open and play
+• Daily ranking with an optional nickname
+• Light, with polished effects and sounds
+
+## es-419
+- **Nombre:** `Wisp!`
+- **Descripción breve (até 80):** Una cueva nueva cada día. ¡Mantén para volar y supera a los fantasmas de todos!
+
+**Descripción completa:**
+
+Cada día nace una cueva nueva, la misma para todos. Tienes un dedo, un fantasmita y una misión: llegar lo más lejos posible.
+
+Mantén la pantalla para subir, suelta para bajar. Fácil de aprender, difícil de soltar.
+
+👻 VUELA CON LOS FANTASMAS DE QUIENES YA JUGARON
+Cada partida de otro jugador se convierte en un fantasma que vuela a tu lado. Mira dónde chocó cada uno y supéralos uno por uno. Cuanta más gente juega, más llena está la cueva.
+
+🏆 COMPARA Y RETA
+Al final de cada partida ves a cuántos jugadores dejaste atrás y tu lugar en el ranking del día. Comparte tu resultado con tus amigos en WhatsApp y rétalos a superarte.
+
+💎 SUBE DE FASE
+Cada 150 metros la cueva cambia: Gruta Amatista, Mina Esmeralda, Grieta de Lava, Glaciar Azul, Arrecife Neón y Abismo Dorado. Cada fase es más rápida que la anterior.
+
+🔥 VUELVE MAÑANA
+A la medianoche la cueva cambia y el ranking empieza de cero. Juega todos los días para mantener viva tu racha.
+
+✨ A TU ESTILO
+Elige el color de tu fantasma. Aparece para todos los que jueguen después de ti.
+
+• Partidas rápidas, perfectas para la fila del café
+• Sin registro: abre y juega
+• Ranking diario, con apodo opcional
+• Liviano, con efectos y sonidos cuidados
