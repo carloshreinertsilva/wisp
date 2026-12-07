@@ -52,7 +52,7 @@
 	<false/>
 	<!-- AdMob: id do APP de teste do Google; troque pelo do app quando criar no AdMob. -->
 	<key>GADApplicationIdentifier</key>
-	<string>ca-app-pub-3940256099942544~1458002511</string>
+	<string>ca-app-pub-2477171262502738~6121643371</string>
 	<key>SKAdNetworkItems</key>
 	<array>
 		<dict>

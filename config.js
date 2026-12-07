@@ -10,8 +10,8 @@ export const CONFIG = {
   interstitialEvery: 3,     // anúncio entre partidas a cada N partidas
   // AdMob (só no app). Com testing: true usa os blocos de teste do Google, mesmo com os ids abaixo preenchidos.
   admob: {
-    testing: true,
-    android: { rewarded: '', interstitial: '' },
-    ios: { rewarded: '', interstitial: '' },
+    testing: true,   // mude para false antes de publicar nas lojas
+    android: { rewarded: 'ca-app-pub-2477171262502738/8667915664', interstitial: 'ca-app-pub-2477171262502738/2131920764' },
+    ios: { rewarded: 'ca-app-pub-2477171262502738/4808561706', interstitial: 'ca-app-pub-2477171262502738/2593461905' },
   },
 };
