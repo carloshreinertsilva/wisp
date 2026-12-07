@@ -1,0 +1,62 @@
+// Efeitos sonoros sintetizados na hora (Web Audio): nenhum arquivo de som para baixar.
+let ac = null, master = null;
+let muted = localStorage.getItem('fdd:mute') === '1';
+const lastAt = {};
+
+function ctx() {
+  if (!ac) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ac = new AC();
+    master = ac.createGain(); master.gain.value = 0.9; master.connect(ac.destination);
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+// o navegador só libera o som depois de um toque
+export function unlock() { if (!muted) ctx(); }
+export const isMuted = () => muted;
+export function setMuted(m) { muted = m; localStorage.setItem('fdd:mute', m ? '1' : '0'); if (!m) ctx(); }
+
+function tone(f0, f1, dur, { type = 'sine', vol = 0.15, at = 0, attack = 0.005 } = {}) {
+  const a = ac, t = a.currentTime + at;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, { vol = 0.3, freq = 900, at = 0 } = {}) {
+  const a = ac, t = a.currentTime + at;
+  const buf = a.createBuffer(1, Math.ceil(a.sampleRate * dur), a.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
+  const s = a.createBufferSource(); s.buffer = buf;
+  const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(80, t + dur);
+  const g = a.createGain(); g.gain.value = vol;
+  s.connect(f); f.connect(g); g.connect(master); s.start(t);
+}
+
+const SOUNDS = {
+  tap: () => tone(330, 560, 0.08, { vol: 0.035, type: 'triangle' }),
+  click: () => { tone(900, 600, 0.06, { vol: 0.06, type: 'triangle' }); },
+  play: () => { tone(392, 784, 0.18, { vol: 0.09, type: 'triangle' }); tone(587, 1175, 0.22, { vol: 0.06, at: 0.06 }); },
+  crash: () => { noise(0.45, { vol: 0.5, freq: 1600 }); tone(150, 38, 0.4, { vol: 0.3 }); },
+  ghost: () => tone(1400, 2200, 0.07, { vol: 0.012 }),
+  meter: () => { tone(880, 880, 0.12, { vol: 0.05 }); tone(1320, 1320, 0.18, { vol: 0.04, at: 0.07 }); },
+  phase: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.22, { vol: 0.06, at: i * 0.08, type: 'triangle' })),
+  record: () => { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.25, { vol: 0.07, at: i * 0.07, type: 'triangle' })); noise(0.3, { vol: 0.05, freq: 6000, at: 0.35 }); },
+  revive: () => tone(300, 1200, 0.5, { vol: 0.08, type: 'sine', attack: 0.05 }),
+  count: () => tone(660, 660, 0.1, { vol: 0.06, type: 'square' }),
+  tick: () => tone(1200, 1200, 0.03, { vol: 0.03, type: 'square' }),
+};
+
+export function sfx(name, minGapMs = 0) {
+  if (muted || !SOUNDS[name]) return;
+  const now = performance.now();
+  if (minGapMs && now - (lastAt[name] || 0) < minGapMs) return;
+  lastAt[name] = now;
+  if (!ctx()) return;
+  try { SOUNDS[name](); } catch { /* áudio indisponível */ }
+}
