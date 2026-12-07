@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<!-- Moldura das capturas da Play Store (1080x1920): título em cima, captura real do jogo embaixo.
+     Uso: captura.html?img=capturas/1-menu.png&t=Título&s=Subtítulo&c=#hex (gerado por scripts/loja-imagens.mjs) -->
+<style>
+  @font-face { font-family:"Lilita One"; src:url(../assets/fonts/LilitaOne-Regular.ttf); }
+  @font-face { font-family:"Fredoka"; src:url(../assets/fonts/Fredoka.ttf); font-weight:300 700; }
+  html,body { margin:0; width:1080px; height:1920px; overflow:hidden; }
+  body { background:radial-gradient(120% 70% at 50% 0%, var(--c, #5a3bb0) 0%, #241650 45%, #120d1f 100%); font-family:"Fredoka"; }
+  .head { position:absolute; left:60px; right:60px; top:70px; text-align:center; }
+  h1 { margin:0; font-family:"Lilita One"; font-weight:400; font-size:92px; line-height:1.02; color:#fff; letter-spacing:.01em;
+    -webkit-text-stroke:12px #140c26; paint-order:stroke fill; text-shadow:0 8px 0 #140c26, 0 0 50px rgba(150,120,255,.5); }
+  h1 em { font-style:normal; color:#ffd34d; }
+  p { margin:22px 0 0; font-size:40px; font-weight:600; color:#e9e1ff; text-shadow:0 3px 0 #140c26; }
+  .phone { position:absolute; left:140px; top:470px; width:800px; height:1600px; border-radius:64px; overflow:hidden;
+    border:10px solid #140c26; box-shadow:0 0 0 4px rgba(255,255,255,.12), 0 30px 80px rgba(0,0,0,.6); background:#120d1f; }
+  .phone img { display:block; width:100%; height:100%; object-fit:cover; object-position:top; }
+  .star { position:absolute; color:#fff6c9; }
+</style></head>
+<body>
+  <div class="head"><h1 id="t"></h1><p id="s"></p></div>
+  <div class="phone"><img id="i" alt=""></div>
+  <svg class="star" style="left:70px;top:420px;width:46px" viewBox="-12 -12 24 24"><path fill="currentColor" d="M0 -11c.6 5.5 5.5 10.4 11 11-5.5.6-10.4 5.5-11 11-.6-5.5-5.5-10.4-11-11 5.5-.6 10.4-5.5 11-11z"/></svg>
+  <svg class="star" style="right:80px;top:360px;width:34px;opacity:.8" viewBox="-12 -12 24 24"><path fill="currentColor" d="M0 -11c.6 5.5 5.5 10.4 11 11-5.5.6-10.4 5.5-11 11-.6-5.5-5.5-10.4-11-11 5.5-.6 10.4-5.5 11-11z"/></svg>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.getElementById('t').innerHTML = (q.get('t') || '').replace(/\*(.+?)\*/g, '<em>$1</em>').replace(/\|/g, '<br>');
+  document.getElementById('s').textContent = q.get('s') || '';
+  document.getElementById('i').src = q.get('img');
+  if (q.get('c')) document.body.style.setProperty('--c', q.get('c'));
+</script>
+</body></html>

@@ -979,4 +979,4 @@ if (CapApp) {
 }
 
 // depuração: ?debug expõe o estado para testes automáticos
-if (params.has('debug')) window.__fdd = { cave, input, get player() { return player; }, get run() { return run; }, get state() { return state; }, get ghosts() { return ghosts; }, get curve() { return curve; }, set curve(v) { curve = v; }, standingAt, streakInfo, get live() { return live; } };
+if (params.has('debug')) window.__fdd = { cave, input, get player() { return player; }, get run() { return run; }, get state() { return state; }, get ghosts() { return ghosts; }, get curve() { return curve; }, set curve(v) { curve = v; }, standingAt, streakInfo, get live() { return live; }, get attract() { return attract; } };
