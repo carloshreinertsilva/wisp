@@ -51,3 +51,17 @@ export async function fetchRank(day, version, distance, country) {
   const rows = await rpc('day_rank', { p_day: day, p_version: version, p_distance: distance, p_country: country });
   return Array.isArray(rows) ? rows[0] : rows;
 }
+
+// Onde a corrida (score = metros até a 1ª batida) fica contra a melhor marca de cada outro jogador do dia.
+// {others, below, ahead, country_others, country_below}
+export async function fetchStanding(day, version, player, score, country) {
+  const rows = await rpc('day_standing', { p_day: day, p_version: version, p_player: player, p_score: score, p_country: country });
+  return Array.isArray(rows) ? rows[0] : rows;
+}
+
+// Melhores marcas dos outros jogadores do dia, em ordem (ou amostra delas): {others, scores}
+export async function fetchCurve(day, version, player) {
+  const rows = await rpc('day_curve', { p_day: day, p_version: version, p_player: player });
+  const r = Array.isArray(rows) ? rows[0] : rows;
+  return { others: Number(r?.others || 0), scores: r?.scores || [] };
+}

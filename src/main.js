@@ -12,6 +12,7 @@ const TZ = 'America/Sao_Paulo';
 const LAUNCH = '2026-12-06';
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
+if (params.has('anuncios')) CONFIG.adsDemo = true;
 function todayKey() {
   if (/^\d{4}-\d{2}-\d{2}$/.test(params.get('dia') || '')) return params.get('dia');
   return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -142,6 +143,7 @@ async function load() {
   state = 'ready';
   $('playBtn').disabled = false;
   updateBest();
+  refreshCurve();
   await bootDone;
   show('start');
   hideLoading();
@@ -149,6 +151,13 @@ async function load() {
 
 function updateBest() {
   $('bestLabel').textContent = store.best ? `Seu recorde hoje: ${store.best} m` : '';
+  // sequência de dias: acesa se já jogou hoje, apagada (mas visível) se ainda falta jogar para não perder
+  const st = streakInfo();
+  const el = $('streakPill');
+  el.hidden = st.current < 1;
+  el.classList.toggle('cold', !st.today);
+  el.title = st.today ? `${st.current} dia(s) seguido(s)` : `Jogue hoje para manter a sequência de ${st.current}`;
+  $('streakNum').textContent = st.current;
 }
 
 // ---------- seletor de skins ----------
@@ -258,7 +267,18 @@ function dayKeyOffset(key, delta) {
   const d = new Date(Date.parse(key + 'T12:00:00Z') + delta * 86400000);
   return d.toISOString().slice(0, 10);
 }
-function renderStats() {
+// dias jogados neste aparelho; assumeToday conta hoje mesmo antes de a corrida ser gravada
+function streakInfo(assumeToday = false) {
+  const days = playedDays();
+  if (assumeToday && !days[DAY]) days[DAY] = { best: 0, plays: 1 };
+  const keys = Object.keys(days).sort();
+  let current = 0;
+  for (let k = days[DAY] ? DAY : dayKeyOffset(DAY, -1); days[k]; k = dayKeyOffset(k, -1)) current++;
+  let best = 0, run_ = 0, prevK = null;
+  for (const k of keys) { run_ = prevK && dayKeyOffset(prevK, 1) === k ? run_ + 1 : 1; best = Math.max(best, run_); prevK = k; }
+  return { days, keys, current, best, today: !!days[DAY] };
+}
+function playedDays() {
   const days = {};
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i), m = /^fdd:v\d+:(\d{4}-\d{2}-\d{2})$/.exec(k);
@@ -271,11 +291,10 @@ function renderStats() {
       }
     } catch { /* ignora registro corrompido */ }
   }
-  const keys = Object.keys(days).sort();
-  let streak = 0;
-  for (let k = days[DAY] ? DAY : dayKeyOffset(DAY, -1); days[k]; k = dayKeyOffset(k, -1)) streak++;
-  let bestStreak = 0, run_ = 0, prevK = null;
-  for (const k of keys) { run_ = prevK && dayKeyOffset(prevK, 1) === k ? run_ + 1 : 1; bestStreak = Math.max(bestStreak, run_); prevK = k; }
+  return days;
+}
+function renderStats() {
+  const { days, keys, current: streak, best: bestStreak } = streakInfo();
   const total = keys.reduce((a, k) => a + days[k].plays, 0);
   const record = keys.reduce((a, k) => Math.max(a, days[k].best), 0);
   const cells = [
@@ -304,18 +323,31 @@ function renderStats() {
 }
 
 // ---------- fluxo ----------
-// JOGAR / Jogar de novo: (anúncio entre partidas, se for a vez) e espera o primeiro toque para decolar.
-async function arm() {
+// JOGAR / Jogar de novo: espera o primeiro toque para decolar (o anúncio, quando há, vem na saída do resultado).
+function arm() {
   if (state !== 'ready') return;
   sessionPlays++;
-  if (ads.interstitialsOn() && sessionPlays > 1 && (sessionPlays - 1) % CONFIG.interstitialEvery === 0) {
-    state = 'ad';
-    show(null);
-    await ads.showInterstitial(fakeAd);
-  }
   show(null);
   input.down = false;
   state = 'armed';
+}
+
+// ---------- regras do intersticial ----------
+// Nunca nas 5 primeiras corridas do dia, no mínimo 90 s e 4 corridas desde o último anúncio (de qualquer tipo),
+// nunca depois de um vídeo de reviver na mesma corrida, no máximo 6 por dia. Só na saída da tela de resultado.
+const adLog = (() => {
+  const v = JSON.parse(localStorage.getItem('fdd:ads') || '{}');
+  return v.day === DAY ? v : { day: DAY, n: 0, last: 0, since: 0 };
+})();
+const saveAdLog = () => localStorage.setItem('fdd:ads', JSON.stringify(adLog));
+function noteAdShown() { adLog.last = Date.now(); adLog.since = 0; saveAdLog(); }
+async function maybeInterstitial(rewardedThisRun) {
+  adLog.since++; saveAdLog();
+  if (!ads.interstitialsOn() || rewardedThisRun) return;
+  if (store.plays <= 5 || adLog.n >= 6 || adLog.since < 4 || Date.now() - adLog.last < 90000) return;
+  adLog.n++; noteAdShown();
+  state = 'ad'; show(null);
+  await ads.showInterstitial(fakeAd);
 }
 
 // primeiro toque: decola já segurando
@@ -338,15 +370,39 @@ function onDeath() {
   if (navigator.vibrate) navigator.vibrate(60);
   run.death_frame = player.f;
   run.distance = meters(player.x);
+  // ranking e percentil valem até a primeira batida (o servidor refaz essa conta a partir de revives[0])
+  if (run.score == null) run.score = run.distance;
   setTimeout(showOver, 650);
 }
 
-function localRank(distance) {
+// ---------- posição no dia ----------
+// Curva = melhores marcas dos OUTROS jogadores (do servidor). Sem servidor, usa os fantasmas da partida.
+const FEW = 30; // abaixo disso não mostramos percentil, e sim "3º de 4"
+let curve = null;
+async function refreshCurve() {
+  if (!net.online()) return;
+  try { const c = await net.fetchCurve(DAY, GEN_VERSION, PID); curve = { ...c, who: 'jogadores' }; }
+  catch (e) { console.warn('Falha ao buscar a curva do dia', e); }
+}
+function localCurve() {
   const real = pool.filter((r) => !r.bot);
   const ref = real.length >= 20 || net.online() ? real : pool;
   if (!ref.length) return null;
-  return { total: ref.length, below: ref.filter((r) => r.distance < distance).length };
+  return { others: ref.length, scores: ref.map((r) => r.distance).sort((a, b) => a - b), who: net.online() ? 'jogadores' : 'fantasmas' };
 }
+// {others, below, ahead, pct, few, who}
+function standingAt(m) {
+  const c = curve || localCurve();
+  if (!c || !c.others || !c.scores.length) return null;
+  const a = c.scores, n = a.length, k = c.others / n;
+  let lo = 0, hi = n;
+  while (lo < hi) { const md = (lo + hi) >> 1; if (a[md] < m) lo = md + 1; else hi = md; }
+  const lt = lo; hi = n;
+  while (lo < hi) { const md = (lo + hi) >> 1; if (a[md] <= m) lo = md + 1; else hi = md; }
+  const below = Math.round(lt * k), ahead = Math.round((n - lo) * k);
+  return { others: c.others, below, ahead, pct: Math.round((100 * below) / c.others), few: c.others + 1 < FEW, who: c.who };
+}
+const ordinal = (n) => `${n}º`;
 
 // Barra estilo Wordle: cada quadrado = 10% dos jogadores que você deixou para trás.
 function emojiBar(pct) {
@@ -378,33 +434,43 @@ function renderBar(pct) {
     box.append(t);
   }
 }
+function standingLine(st) {
+  if (!st) return { txt: '', pct: null };
+  if (st.few) return { txt: `Você é o ${ordinal(st.ahead + 1)} de ${st.others + 1} hoje`, pct: null, pos: st.ahead + 1, of: st.others + 1 };
+  return { txt: `Passou ${st.pct}% dos ${st.who}`, pct: st.pct, who: `dos ${st.who}` };
+}
 function showOver() {
-  const d = run.distance;
+  const d = run.distance, sc = run.score ?? d;
   const best = Math.max(store.best, d);
+  const sk = streakInfo(true).current;
   $('overDay').textContent = `Caverna #${DAY_NUM}`;
+  $('overStreak').textContent = sk >= 2 ? `${sk} dias seguidos` : '';
+  $('overStreak').style.display = sk >= 2 ? '' : 'none';
   countUp($('overDist'), d);
-  const lr = localRank(d);
-  const pct = lr ? Math.round((100 * lr.below) / lr.total) : null;
-  const who = net.online() ? 'dos jogadores' : 'dos fantasmas';
-  $('overPct').textContent = pct === null ? '' : `Passou ${pct}% ${who}`;
-  renderBar(pct);
+  const apply = (line) => {
+    $('overPct').textContent = line.txt;
+    renderBar(line.pct);
+    lastShare = { d, sc, pct: line.pct, who: line.who, pos: line.pos, of: line.of, streak: sk };
+  };
+  apply(standingLine(standingAt(sc)));
+  $('overNote').textContent = run.revives.length ? `No ranking vale ${sc} m (até a 1ª batida)` : '';
   $('overBest').textContent = d >= store.best && store.plays ? 'Novo recorde do dia!' : `Recorde de hoje: ${best} m`;
   $('overBest').classList.toggle('rec', d >= store.best && !!store.plays);
   $('reviveRow').style.display = ads.rewardedAvailable() && !run.reviveUsed ? 'flex' : 'none';
-  lastShare = { d, pct, who };
   show('over');
   if (net.online()) {
-    net.fetchRank(DAY, GEN_VERSION, d, COUNTRY).then((r) => {
-      if (!r || !r.total) return;
-      let txt, p;
-      if (COUNTRY && COUNTRY_NAME[COUNTRY] && r.country_total >= 20) {
-        p = Math.round((100 * r.country_below) / r.country_total); txt = `Passou ${p}% ${COUNTRY_NAME[COUNTRY]}`;
-        lastShare = { d, pct: p, who: COUNTRY_NAME[COUNTRY] };
+    const mine = run;
+    net.fetchStanding(DAY, GEN_VERSION, PID, sc, COUNTRY).then((r) => {
+      if (!r || run !== mine || state !== 'dead') return;
+      const others = Number(r.others), cOthers = Number(r.country_others);
+      if (COUNTRY && COUNTRY_NAME[COUNTRY] && cOthers + 1 >= FEW) {
+        const p = Math.round((100 * Number(r.country_below)) / cOthers);
+        apply({ txt: `Passou ${p}% ${COUNTRY_NAME[COUNTRY]}`, pct: p, who: COUNTRY_NAME[COUNTRY] });
+      } else if (others > 0) {
+        apply(standingLine({ others, below: Number(r.below), ahead: Number(r.ahead), pct: Math.round((100 * Number(r.below)) / others), few: others + 1 < FEW, who: 'jogadores' }));
       } else {
-        p = Math.round((100 * r.below) / r.total); txt = `Passou ${p}% dos jogadores`;
-        lastShare = { d, pct: p, who: 'dos jogadores' };
+        apply({ txt: 'Você é o primeiro fantasma de hoje!', pct: null, pos: 1, of: 1 });
       }
-      if (state === 'dead') { $('overPct').textContent = txt; renderBar(p); }
     }).catch(() => {});
   }
   if (run.reviveUsed) finalizeRun();
@@ -420,14 +486,17 @@ function finalizeRun() {
   store.runs.push(rec);
   if (store.runs.length > 5) store.runs.shift();
   saveStore();
-  run.submitP = net.online()
+  run.submitP = net.online() && !DEBUG // no modo de teste (?debug) nada vai para o servidor
     ? net.submitGhost(DAY, GEN_VERSION, rec, COUNTRY, PID).catch((e) => console.warn('Falha ao enviar fantasma', e))
     : Promise.resolve();
   return run.submitP;
 }
 
-function toMenu() {
+async function toMenu() {
+  if (state !== 'dead') return;
   finalizeRun();
+  await maybeInterstitial(run.reviveUsed);
+  refreshCurve();
   newRun();
   updateBest();
   state = 'ready';
@@ -436,16 +505,17 @@ function toMenu() {
 }
 
 async function revive() {
-  if (run.reviveUsed) return;
-  run.reviveUsed = true;
+  if (run.reviveUsed || state !== 'dead') return;
   state = 'ad'; show(null);
   const earned = await ads.showRewarded(fakeAd);
+  noteAdShown();
   if (!earned) {
     // fechou o vídeo antes do fim (ou ele não abriu): volta ao fim de partida, sem reviver
     state = 'dead';
     showOver();
     return;
   }
+  run.reviveUsed = true;
   run.revives.push(player.f);
   player.revive(); sfx('revive');
   run.crashed = false;
@@ -453,8 +523,11 @@ async function revive() {
   state = 'countdown'; countdownT = 90;
 }
 
-function playAgain() {
+async function playAgain() {
+  if (state !== 'dead') return;
   finalizeRun();
+  await maybeInterstitial(run.reviveUsed);
+  refreshCurve();
   newRun();
   updateBest();
   state = 'ready';
@@ -466,9 +539,12 @@ function share() {
   finalizeRun();
   $('reviveRow').style.display = 'none';
   const url = CONFIG.shareUrl || location.origin + location.pathname;
-  const lines = [`Wisp! #${DAY_NUM} 👻`, `Cheguei a ${lastShare.d} m`];
-  if (lastShare.pct !== null) lines.push(`Passei ${lastShare.pct}% ${lastShare.who} 👻`);
-  lines.push(emojiBar(lastShare.pct), url);
+  const L = lastShare;
+  const lines = [`Wisp! #${DAY_NUM} 👻`, L.sc < L.d ? `Cheguei a ${L.sc} m (e a ${L.d} m revivendo)` : `Cheguei a ${L.d} m`];
+  if (L.pct !== null && L.pct !== undefined) lines.push(`Passei ${L.pct}% ${L.who}`, emojiBar(L.pct));
+  else if (L.pos) lines.push(`Fiquei em ${ordinal(L.pos)} de ${L.of} hoje`);
+  if (L.streak >= 2) lines.push(`🔥 ${L.streak} dias seguidos`);
+  lines.push(url);
   const text = lines.join('\n');
   const NativeShare = ads.native && window.Capacitor.Plugins.Share;
   if (NativeShare) NativeShare.share({ text }).catch(() => {});
@@ -490,7 +566,9 @@ function fakeAd(seconds, why) {
 
 // ---------- simulação por quadro ----------
 let banners = [], flash = 0, lastMeter = 0, curPhase = 0, recordShown = false, ghostDeaths = 0;
-function resetFx() { banners = []; flash = 0; lastMeter = 0; curPhase = 0; recordShown = false; ghostDeaths = 0; }
+let live = null, liveM = -1, pctMark = 0;
+function resetFx() { banners = []; flash = 0; lastMeter = 0; curPhase = 0; recordShown = false; ghostDeaths = 0; live = null; liveM = -1; pctMark = 0; }
+const PCT_MARKS = [50, 75, 90, 99];
 
 function tick() {
   if (input.down !== player.hold) {
@@ -519,6 +597,17 @@ function tick() {
     banners.push({ kind: 'record', text: 'Novo recorde!', t: 0 });
     confetti(player.x, player.y);
     sfx('record');
+  }
+  // percentil ao vivo (só até a primeira batida: depois de reviver ele fica congelado)
+  if (run.score == null && m !== liveM) {
+    liveM = m; live = standingAt(m);
+    if (live && !live.few) {
+      const next = PCT_MARKS.find((p) => p > pctMark && live.pct >= p);
+      if (next) {
+        pctMark = PCT_MARKS.filter((p) => p <= live.pct).pop();
+        if (m > 5) { banners.push({ kind: 'pct', text: `À frente de ${pctMark}%!`, t: 0 }); sfx('meter'); }
+      }
+    }
   }
   if (hit) onDeath();
 }
@@ -662,8 +751,15 @@ function render() {
     const alive = ghosts.filter((g) => !g.dead && !g.gone).length;
     ctx.textAlign = 'center';
     hudText(`${meters(player.x)} m`, cw / 2, top + 44, 46);
-    ctx.font = `600 14px ${BODY}`; ctx.fillStyle = 'rgba(255,255,255,.7)';
-    ctx.fillText(`${alive} fantasmas no ar · ${deathMarks.length} já bateram`, cw / 2, top + 68);
+    let sub;
+    if (run.score != null && run.revives.length) sub = `Vale no ranking: ${run.score} m`;
+    else if (live && live.few) sub = `Passou ${live.below} de ${live.others} ${live.who}`;
+    else if (live) sub = `À frente de ${live.pct}% dos ${live.who}`;
+    else sub = `${alive} fantasmas no ar`;
+    ctx.font = `600 15px ${BODY}`; ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(20,12,38,.85)'; ctx.lineWidth = 4; ctx.strokeText(sub, cw / 2, top + 69);
+    ctx.fillStyle = live && !live.few && run.score == null ? '#b8ffdc' : 'rgba(255,255,255,.85)';
+    ctx.fillText(sub, cw / 2, top + 69);
   }
   drawBanners(top);
   if (state === 'armed') {
@@ -691,17 +787,18 @@ function hudText(t, x, y, size) {
 
 function drawBanners(top) {
   for (const b of banners) b.t++;
-  banners = banners.filter((b) => b.t < (b.kind === 'meter' ? 70 : 130));
+  const short = (b) => b.kind === 'meter' || b.kind === 'pct';
+  banners = banners.filter((b) => b.t < (short(b) ? 70 : 130));
   for (const b of banners) {
-    const dur = b.kind === 'meter' ? 70 : 130;
+    const dur = short(b) ? 70 : 130;
     const pin = Math.min(1, b.t / 10), pout = Math.max(0, (b.t - dur + 20) / 20);
     const pop = pin < 1 ? 0.6 + 0.4 * easeOutBack(pin) : 1;
     ctx.save();
     ctx.globalAlpha = 1 - pout;
     ctx.textAlign = 'center';
-    if (b.kind === 'meter') {
-      ctx.translate(cw / 2, top + 108 - pout * 10); ctx.scale(pop, pop);
-      ctx.font = `22px ${DISPLAY}`; ctx.fillStyle = '#ffd34d';
+    if (short(b)) {
+      ctx.translate(cw / 2, top + (b.kind === 'pct' ? 138 : 108) - pout * 10); ctx.scale(pop, pop);
+      ctx.font = `22px ${DISPLAY}`; ctx.fillStyle = b.kind === 'pct' ? '#5cf0a8' : '#ffd34d';
       ctx.strokeStyle = '#1a1230'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
       ctx.strokeText(b.text, 0, 0); ctx.fillText(b.text, 0, 0);
     } else {
@@ -882,4 +979,4 @@ if (CapApp) {
 }
 
 // depuração: ?debug expõe o estado para testes automáticos
-if (params.has('debug')) window.__fdd = { cave, input, get player() { return player; }, get run() { return run; }, get state() { return state; }, get ghosts() { return ghosts; } };
+if (params.has('debug')) window.__fdd = { cave, input, get player() { return player; }, get run() { return run; }, get state() { return state; }, get ghosts() { return ghosts; }, get curve() { return curve; }, set curve(v) { curve = v; }, standingAt, streakInfo, get live() { return live; } };

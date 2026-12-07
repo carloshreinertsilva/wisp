@@ -6,8 +6,7 @@ export const CONFIG = {
   ghostLimit: 300,          // quantos fantasmas aparecem por partida
   botFill: 150,             // com Supabase ligado: completa com bots até este número (bots nunca entram no ranking)
   shareUrl: 'https://fase-do-dia.vercel.app', // link que vai no texto de compartilhar (o app não tem endereço próprio)
-  adsDemo: true,            // no site: telas simuladas de anúncio (no app entram os anúncios do AdMob)
-  interstitialEvery: 3,     // anúncio entre partidas a cada N partidas
+  adsDemo: false,           // true = telas simuladas de anúncio no site (só para testar o fluxo; no app entram os do AdMob)
   // AdMob (só no app). Com testing: true usa os blocos de teste do Google, mesmo com os ids abaixo preenchidos.
   admob: {
     testing: true,   // mude para false antes de publicar nas lojas
