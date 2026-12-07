@@ -162,6 +162,11 @@
     border-radius:16px; border:3px solid var(--ink); font-weight:600; opacity:0; transition:opacity .2s; pointer-events:none; z-index:30; box-shadow:0 5px 0 var(--ink); }
   .toast.on { opacity:1; }
   #ad .card { background:#000; }
+  #cont .big { font-size:72px; }
+  .ctimer { height:12px; margin:18px 6px 0; border:3px solid var(--ink); border-radius:10px; background:#2a1f45; overflow:hidden; }
+  .ctimer i { display:block; height:100%; width:100%; background:linear-gradient(180deg, #b6ffdc, #2fc884); transform-origin:left; }
+  .ctimer i.run { animation:ctimer var(--t, 6s) linear forwards; }
+  @keyframes ctimer { from { transform:scaleX(1); } to { transform:scaleX(0); } }
   .small { font-size:13px; color:var(--muted); margin-top:10px; }
   .row.slim { margin-top:10px; }
   .tabs { display:flex; gap:6px; margin:14px 0 10px; background:rgba(0,0,0,.3); padding:5px; border-radius:16px; border:3px solid var(--ink); }
@@ -316,6 +321,17 @@
       <button class="link" data-go="rank">Ranking</button>
       <button class="link" id="menuBtn">Menu</button>
     </div>
+  </div>
+</div>
+
+<div id="cont" class="screen dim">
+  <div class="card">
+    <h2>Continuar?</h2>
+    <div class="big" id="contDist">0<small>m</small></div>
+    <div class="sub" id="contSub">Assista a um vídeo e continue de onde bateu</div>
+    <div class="ctimer"><i id="contBar"></i></div>
+    <div class="row"><button class="revive" id="contBtn">▶ Continuar (vídeo)</button></div>
+    <div class="row slim"><button class="link" id="contNo">Não, ver resultado</button></div>
   </div>
 </div>
 

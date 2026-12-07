@@ -59,7 +59,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('game');
 const ctx = canvas.getContext('2d');
 const screens = {};
-for (const id of ['start', 'over', 'ad', 'rank', 'stats', 'skinsScr', 'help']) screens[id] = $(id);
+for (const id of ['start', 'over', 'cont', 'ad', 'rank', 'stats', 'skinsScr', 'help']) screens[id] = $(id);
 let cur = null, prev = null;
 function show(name) { cur = name; for (const k in screens) screens[k].classList.toggle('on', k === name); }
 // abre uma subtela lembrando de onde veio (menu ou fim de partida)
@@ -85,7 +85,7 @@ let introRuns = Number(localStorage.getItem('fdd:intro') || 0);
 
 function newRun() {
   player = new Runner(cave);
-  run = { inputs: [], revives: [], death_frame: 0, distance: 0, skin, reviveUsed: false, finalized: false };
+  run = { inputs: [], revives: [], death_frame: 0, distance: 0, skin, finalized: false };
   const own = store.runs.slice(-5).map((r) => ({ ...r, own: true }));
   const list = pool.slice(0, CONFIG.ghostLimit).concat(own);
   ghosts = list.map((rec) => { const g = new Ghost(cave, rec); g.own = !!rec.own; return g; });
@@ -370,9 +370,37 @@ function onDeath() {
   if (navigator.vibrate) navigator.vibrate(60);
   run.death_frame = player.f;
   run.distance = meters(player.x);
-  // ranking e percentil valem até a primeira batida (o servidor refaz essa conta a partir de revives[0])
-  if (run.score == null) run.score = run.distance;
-  setTimeout(showOver, 650);
+  // o ranking vale a distância total, com os revives
+  run.score = run.distance;
+  setTimeout(afterDeath, 650);
+}
+
+// ---------- continuar com vídeo ----------
+// Ao bater, oferece continuar assistindo a um vídeo premiado (até MAX_REVIVES por corrida).
+// O ranking vale a distância total, revives incluídos.
+const MAX_REVIVES = 3, OFFER_SECS = 6;
+let offerTimer = 0, offerTick = 0;
+const canRevive = () => ads.rewardedAvailable() && run.revives.length < MAX_REVIVES && !run.finalized;
+function afterDeath() {
+  if (state !== 'dead') return;
+  if (canRevive()) offerRevive(); else showOver();
+}
+function stopOffer() { clearTimeout(offerTimer); clearInterval(offerTick); offerTimer = offerTick = 0; }
+function offerRevive() {
+  stopOffer();
+  const left = MAX_REVIVES - run.revives.length;
+  $('contDist').innerHTML = `${run.distance}<small>m</small>`;
+  $('contSub').textContent = left === 1 ? 'Última chance de continuar nesta corrida!' : 'Assista a um vídeo e continue de onde bateu';
+  const bar = $('contBar');
+  bar.classList.remove('run'); void bar.offsetWidth;
+  bar.style.setProperty('--t', OFFER_SECS + 's'); bar.classList.add('run');
+  show('cont');
+  offerTick = setInterval(() => sfx('tick', 40), 1000);
+  offerTimer = setTimeout(declineRevive, OFFER_SECS * 1000);
+}
+function declineRevive() {
+  stopOffer();
+  if (state === 'dead' && cur === 'cont') showOver();
 }
 
 // ---------- posição no dia ----------
@@ -453,10 +481,10 @@ function showOver() {
     lastShare = { d, sc, pct: line.pct, who: line.who, pos: line.pos, of: line.of, streak: sk };
   };
   apply(standingLine(standingAt(sc)));
-  $('overNote').textContent = run.revives.length ? `No ranking vale ${sc} m (até a 1ª batida)` : '';
+  $('overNote').textContent = run.revives.length ? `Com ${run.revives.length} ${run.revives.length > 1 ? 'revives' : 'reviver'}` : '';
   $('overBest').textContent = d >= store.best && store.plays ? 'Novo recorde do dia!' : `Recorde de hoje: ${best} m`;
   $('overBest').classList.toggle('rec', d >= store.best && !!store.plays);
-  $('reviveRow').style.display = ads.rewardedAvailable() && !run.reviveUsed ? 'flex' : 'none';
+  $('reviveRow').style.display = canRevive() ? 'flex' : 'none';
   show('over');
   if (net.online()) {
     const mine = run;
@@ -473,7 +501,7 @@ function showOver() {
       }
     }).catch(() => {});
   }
-  if (run.reviveUsed) finalizeRun();
+  if (run.revives.length && !canRevive()) finalizeRun();
 }
 
 function finalizeRun() {
@@ -495,7 +523,7 @@ function finalizeRun() {
 async function toMenu() {
   if (state !== 'dead') return;
   finalizeRun();
-  await maybeInterstitial(run.reviveUsed);
+  await maybeInterstitial(run.revives.length > 0);
   refreshCurve();
   newRun();
   updateBest();
@@ -505,7 +533,9 @@ async function toMenu() {
 }
 
 async function revive() {
-  if (run.reviveUsed || state !== 'dead') return;
+  stopOffer();
+  if (state !== 'dead') return;
+  if (!canRevive()) { showOver(); return; }
   state = 'ad'; show(null);
   const earned = await ads.showRewarded(fakeAd);
   noteAdShown();
@@ -515,7 +545,6 @@ async function revive() {
     showOver();
     return;
   }
-  run.reviveUsed = true;
   run.revives.push(player.f);
   player.revive(); sfx('revive');
   run.crashed = false;
@@ -526,7 +555,7 @@ async function revive() {
 async function playAgain() {
   if (state !== 'dead') return;
   finalizeRun();
-  await maybeInterstitial(run.reviveUsed);
+  await maybeInterstitial(run.revives.length > 0);
   refreshCurve();
   newRun();
   updateBest();
@@ -598,8 +627,8 @@ function tick() {
     confetti(player.x, player.y);
     sfx('record');
   }
-  // percentil ao vivo (só até a primeira batida: depois de reviver ele fica congelado)
-  if (run.score == null && m !== liveM) {
+  // percentil ao vivo (continua contando depois de reviver)
+  if (m !== liveM) {
     liveM = m; live = standingAt(m);
     if (live && !live.few) {
       const next = PCT_MARKS.find((p) => p > pctMark && live.pct >= p);
@@ -752,13 +781,12 @@ function render() {
     ctx.textAlign = 'center';
     hudText(`${meters(player.x)} m`, cw / 2, top + 44, 46);
     let sub;
-    if (run.score != null && run.revives.length) sub = `Vale no ranking: ${run.score} m`;
-    else if (live && live.few) sub = `Passou ${live.below} de ${live.others} ${live.who}`;
+    if (live && live.few) sub = `Passou ${live.below} de ${live.others} ${live.who}`;
     else if (live) sub = `À frente de ${live.pct}% dos ${live.who}`;
     else sub = `${alive} fantasmas no ar`;
     ctx.font = `600 15px ${BODY}`; ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(20,12,38,.85)'; ctx.lineWidth = 4; ctx.strokeText(sub, cw / 2, top + 69);
-    ctx.fillStyle = live && !live.few && run.score == null ? '#b8ffdc' : 'rgba(255,255,255,.85)';
+    ctx.fillStyle = live && !live.few ? '#b8ffdc' : 'rgba(255,255,255,.85)';
     ctx.fillText(sub, cw / 2, top + 69);
   }
   drawBanners(top);
@@ -948,6 +976,8 @@ $('playBtn').onclick = (e) => { e.stopPropagation(); sfx('play'); arm(); };
 $('againBtn').onclick = () => { input.down = false; sfx('play'); playAgain(); };
 $('shareBtn').onclick = share;
 $('reviveBtn').onclick = revive;
+$('contBtn').onclick = revive;
+$('contNo').onclick = declineRevive;
 $('menuBtn').onclick = toMenu;
 document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); go(b.dataset.go); }; });
 document.querySelectorAll('[data-back]').forEach((b) => { b.onclick = back; });
@@ -974,6 +1004,7 @@ if (CapApp) {
   CapApp.addListener('backButton', () => {
     if (['rank', 'stats', 'skinsScr', 'help'].includes(cur)) back();
     else if (cur === 'over') toMenu();
+    else if (cur === 'cont') declineRevive();
     else if (cur === 'start') CapApp.exitApp();
   });
 }
