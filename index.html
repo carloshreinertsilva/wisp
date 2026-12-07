@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#120d1f">
+<link rel="icon" href="icons/icon-48.webp">
+<title>Wisp! 👻</title>
+<meta name="description" content="Uma caverna nova por dia, igual para todo mundo. Voe junto com os fantasmas de quem já jogou hoje.">
+<meta property="og:title" content="Wisp! 👻">
+<meta property="og:description" content="Uma caverna nova por dia. Quantos metros você aguenta?">
+<style>
+  :root { --bg:#120d1f; --fg:#f4efff; --muted:#a99cc8; --accent:#ffd34d; --card:rgba(24,17,42,.92); }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); overflow:hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select:none; -webkit-user-select:none; }
+  canvas { position:fixed; inset:0; width:100vw; height:100vh; touch-action:none; display:block; }
+  .screen { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:20px;
+    padding-top:max(20px, env(safe-area-inset-top)); padding-bottom:max(20px, env(safe-area-inset-bottom)); pointer-events:none; }
+  .screen.on { display:flex; }
+  .card { pointer-events:auto; background:var(--card); border:1px solid rgba(255,255,255,.08); border-radius:22px;
+    padding:22px 20px; width:min(380px, 100%); text-align:center; box-shadow:0 20px 60px rgba(0,0,0,.5); backdrop-filter:blur(6px); }
+  h1 { margin:0; font-size:30px; letter-spacing:.06em; font-weight:900; }
+  .sub { color:var(--muted); font-size:14px; margin-top:4px; }
+  .big { font-size:56px; font-weight:900; line-height:1; margin:6px 0 4px; }
+  .pct { font-size:18px; font-weight:700; color:var(--accent); min-height:24px; }
+  .bar { font-size:22px; letter-spacing:2px; margin:12px 0 4px; }
+  .row { display:flex; gap:10px; justify-content:center; margin-top:14px; flex-wrap:wrap; }
+  button { font:inherit; border:0; border-radius:14px; padding:13px 18px; font-weight:800; font-size:16px; cursor:pointer;
+    color:#1a1230; background:var(--fg); flex:1 1 auto; }
+  button.primary { background:var(--accent); }
+  button.ghost { background:transparent; color:var(--fg); border:1px solid rgba(255,255,255,.25); }
+  button.revive { background:#5cf0a8; width:100%; }
+  button:active { transform:scale(.97); }
+  .skins { display:flex; gap:8px; justify-content:center; margin:16px 0 6px; flex-wrap:wrap; }
+  .skin { width:40px; height:40px; border-radius:50%; position:relative; cursor:pointer; border:3px solid transparent; flex:0 0 auto; padding:0; }
+  .skin.sel { border-color:var(--fg); }
+  .skin .lock { position:absolute; right:-4px; bottom:-4px; font-size:14px; }
+  .hint { color:var(--muted); font-size:13px; margin-top:10px; }
+  .toast { position:fixed; left:50%; bottom:40px; transform:translateX(-50%); background:#fff; color:#1a1230; padding:10px 16px;
+    border-radius:12px; font-weight:700; opacity:0; transition:opacity .2s; pointer-events:none; z-index:9; }
+  .toast.on { opacity:1; }
+  #ad .card { background:#000; }
+  .small { font-size:12px; color:var(--muted); margin-top:8px; }
+  h2 { margin:0 0 2px; font-size:22px; font-weight:900; }
+  .card { max-height:calc(100vh - 40px); overflow:auto; }
+  button.play { font-size:20px; padding:16px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+  .grid button { font-size:14px; padding:12px 8px; }
+  .row.slim { margin-top:6px; }
+  button.link { background:transparent; color:var(--muted); font-size:14px; padding:8px; font-weight:700; }
+  .tabs { display:flex; gap:6px; margin:12px 0 8px; background:rgba(255,255,255,.06); padding:4px; border-radius:12px; }
+  .tab { background:transparent; color:var(--muted); padding:8px; font-size:14px; border-radius:9px; }
+  .tab.on { background:var(--fg); color:#1a1230; }
+  .list { list-style:none; margin:6px 0 0; padding:0; text-align:left; }
+  .list li { display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:10px; font-size:15px; }
+  .list li:nth-child(odd) { background:rgba(255,255,255,.04); }
+  .list li.me { background:rgba(255,211,77,.18); outline:1px solid rgba(255,211,77,.5); }
+  .list li.gap { background:none; justify-content:center; color:var(--muted); padding:2px; }
+  .list .pos { width:28px; font-weight:900; color:var(--muted); text-align:right; }
+  .list .dot { width:14px; height:14px; border-radius:50%; flex:0 0 auto; }
+  .list .nick { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; }
+  .list .dist { font-weight:900; }
+  .list .empty { justify-content:center; color:var(--muted); }
+  .nickbox { font-size:14px; color:var(--muted); }
+  .nickbox form { display:flex; gap:6px; margin-top:6px; }
+  .nickbox input { flex:1; min-width:0; font:inherit; font-size:16px; padding:10px 12px; border-radius:12px; border:1px solid rgba(255,255,255,.2);
+    background:rgba(0,0,0,.25); color:var(--fg); user-select:text; -webkit-user-select:text; }
+  .nickbox button { flex:0 0 auto; padding:10px 14px; font-size:14px; }
+  .nickbox b { color:var(--fg); }
+  .nickbox .link { padding:4px; font-size:13px; text-decoration:underline; }
+  .statgrid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 0; }
+  .stat { background:rgba(255,255,255,.05); border-radius:14px; padding:12px 8px; }
+  .stat b { display:block; font-size:26px; font-weight:900; }
+  .stat span { font-size:12px; color:var(--muted); }
+  .left { text-align:left; }
+  .help { text-align:left; padding-left:4px; list-style:none; font-size:15px; line-height:1.45; }
+  .help li { margin:10px 0; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="start" class="screen">
+  <div class="card">
+    <h1>WISP! 👻</h1>
+    <div class="sub" id="dayLabel">carregando…</div>
+    <div class="sub" id="ghostLabel">&nbsp;</div>
+    <div class="row"><button class="primary play" id="playBtn" disabled>JOGAR</button></div>
+    <div class="grid">
+      <button class="ghost" data-go="rank">🏆 Ranking</button>
+      <button class="ghost" data-go="stats">📊 Seus números</button>
+      <button class="ghost" data-go="skinsScr">🎨 Skins</button>
+      <button class="ghost" data-go="help">❓ Como jogar</button>
+    </div>
+    <div class="small" id="bestLabel"></div>
+    <button class="link" id="adPrivacy" hidden>Privacidade dos anúncios</button>
+  </div>
+</div>
+
+<div id="rank" class="screen">
+  <div class="card">
+    <h2>🏆 Ranking de hoje</h2>
+    <div class="sub" id="rankDay"></div>
+    <div class="tabs"><button class="tab on" data-scope="all">Geral</button><button class="tab" data-scope="country" id="countryTab">Meu país</button></div>
+    <div id="nickBox" class="nickbox"></div>
+    <ol class="list" id="rankList"></ol>
+    <div class="row"><button class="ghost" data-back>Voltar</button></div>
+  </div>
+</div>
+
+<div id="stats" class="screen">
+  <div class="card">
+    <h2>📊 Seus números</h2>
+    <div class="statgrid" id="statGrid"></div>
+    <div class="sub left">Últimos 7 dias</div>
+    <ol class="list" id="history"></ol>
+    <div class="row"><button class="ghost" data-back>Voltar</button></div>
+  </div>
+</div>
+
+<div id="skinsScr" class="screen">
+  <div class="card">
+    <h2>🎨 Skins</h2>
+    <div class="sub">Sua skin aparece no seu fantasma para todo mundo que joga depois de você.</div>
+    <div class="skins" id="skins"></div>
+    <div class="sub" id="skinName"></div>
+    <div class="row"><button class="ghost" data-back>Voltar</button></div>
+  </div>
+</div>
+
+<div id="help" class="screen">
+  <div class="card">
+    <h2>❓ Como jogar</h2>
+    <ul class="help">
+      <li>👆 <b>Segure</b> para subir, <b>solte</b> para descer.</li>
+      <li>🗓️ Uma caverna nova todo dia à meia-noite (Brasília), <b>igual para todo mundo</b>.</li>
+      <li>👻 Os bonequinhos transparentes são <b>fantasmas</b> de quem já jogou hoje. Os ✕ marcam onde eles bateram.</li>
+      <li>🌍 O seu fantasma também aparece para os próximos jogadores. Capriche na skin!</li>
+      <li>🏆 Escolha um apelido para entrar no ranking do dia e compartilhe seu resultado.</li>
+    </ul>
+    <div class="small"><a href="https://fase-do-dia.vercel.app/privacidade.html" target="_blank" rel="noopener" style="color:inherit">Política de privacidade</a></div>
+    <div class="row"><button class="ghost" data-back>Voltar</button></div>
+  </div>
+</div>
+
+<div id="over" class="screen">
+  <div class="card">
+    <div class="sub" id="overDay"></div>
+    <div class="big" id="overDist">0 m</div>
+    <div class="pct" id="overPct"></div>
+    <div class="bar" id="overBar"></div>
+    <div class="sub" id="overBest"></div>
+    <div class="row" id="reviveRow"><button class="revive" id="reviveBtn">▶ Reviver (assistir vídeo)</button></div>
+    <div class="row">
+      <button class="primary" id="shareBtn">Compartilhar</button>
+      <button class="ghost" id="againBtn">Jogar de novo</button>
+    </div>
+    <div class="row slim">
+      <button class="link" data-go="rank">🏆 Ranking</button>
+      <button class="link" id="menuBtn">☰ Menu</button>
+    </div>
+  </div>
+</div>
+
+<div id="ad" class="screen">
+  <div class="card">
+    <div class="sub">Anúncio simulado</div>
+    <div class="big" id="adCount">3</div>
+    <div class="small" id="adWhy"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

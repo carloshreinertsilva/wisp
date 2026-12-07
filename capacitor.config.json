@@ -1,0 +1,20 @@
+{
+  "appId": "br.dev.chstech.wisp",
+  "appName": "Wisp!",
+  "webDir": "www",
+  "backgroundColor": "#120d1f",
+  "android": {
+    "backgroundColor": "#120d1f"
+  },
+  "ios": {
+    "backgroundColor": "#120d1f",
+    "contentInset": "never"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 600,
+      "backgroundColor": "#120d1f",
+      "showSpinner": false
+    }
+  }
+}

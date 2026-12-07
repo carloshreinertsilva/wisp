@@ -1,0 +1,19 @@
+node_modules/
+www/
+.claude/settings.local.json
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore.properties
+*.jks
+*.keystore
+
+# iOS
+ios/App/build/
+ios/App/DerivedData/
+ios/App/Pods/
+*.p8
+*.mobileprovision

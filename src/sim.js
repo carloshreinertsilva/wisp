@@ -1,0 +1,213 @@
+// Simulação determinística: a mesma caverna e a mesma física em qualquer aparelho.
+// Regra de ouro: aqui só entram + - * / e comparações (nada de Math.sin etc.),
+// para que um fantasma (lista de toques) reproduza exatamente a mesma corrida.
+
+export const GEN_VERSION = 1;
+export const H = 600;          // altura do mundo
+export const SEG = 24;         // largura de cada segmento da caverna
+export const R = 11;           // raio do bonequinho
+export const START_X = 200;
+export const FPS = 60;
+
+const GRAVITY = 0.42;
+const THRUST = 0.42;
+const MAX_VY = 6.5;
+export const REVIVE_INV = 90;  // quadros de invencibilidade após reviver
+
+export function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function hashStr(s) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+export const meters = (x) => Math.max(0, Math.floor((x - START_X) / 20));
+
+export class Cave {
+  constructor(dayKey) {
+    this.seed = hashStr(`fase-do-dia:v${GEN_VERSION}:${dayKey}`);
+    this.rng = mulberry32(this.seed);
+    this.top = []; this.bot = [];
+    this.obs = [];               // {x, w, top:boolean, tip}
+    this.pending = [];
+    this.c = H / 2; this.w = 400; this.cv = 0;
+    this.nextObs = 1500;
+    this.hue = this.seed % 360;
+    this.ensure(400);
+  }
+
+  diff(x) { return Math.min(1, x / 36000); }
+
+  ensure(n) {
+    const r = this.rng;
+    while (this.top.length <= n) {
+      const i = this.top.length, x = i * SEG, d = this.diff(x);
+      if (i < 30) { this.c = H / 2; this.w = 400; }
+      else {
+        const wt = 370 - 210 * d;
+        this.w += (wt + (r() - 0.5) * 140 * (0.4 + d) - this.w) * 0.08;
+        this.w = clamp(this.w, 165, 420);
+        this.cv += (r() - 0.5) * (1.6 + 4 * d);
+        const mv = 4 + 7 * d;
+        this.cv = clamp(this.cv, -mv, mv) * 0.96;
+        this.c += this.cv;
+        const lo = this.w / 2 + 16, hi = H - this.w / 2 - 16;
+        if (this.c < lo) { this.c = lo; this.cv = -this.cv * 0.5; }
+        if (this.c > hi) { this.c = hi; this.cv = -this.cv * 0.5; }
+      }
+      this.top.push(this.c - this.w / 2);
+      this.bot.push(this.c + this.w / 2);
+
+      // obstáculos: decididos agora, finalizados 3 segmentos depois (para medir a folga real)
+      if (x >= this.nextObs) {
+        const pair = d > 0.15 && r() < 0.15 + 0.35 * d;
+        const firstTop = r() < 0.5;
+        const gap = 205 - 75 * d + r() * 30;
+        this.pending.push({ i, top: firstTop, gap });
+        if (pair) this.pending.push({ i: i + 6 + Math.floor(r() * 3), top: !firstTop, gap: gap + 10 });
+        this.nextObs = x + (1300 - 760 * d) * (0.7 + 0.6 * r());
+      }
+      for (let k = this.pending.length - 1; k >= 0; k--) {
+        const p = this.pending[k];
+        if (i < p.i + 2) continue;
+        this.pending.splice(k, 1);
+        let t = -1e9, b = 1e9;
+        for (let j = p.i - 1; j <= p.i + 2; j++) { t = Math.max(t, this.top[j]); b = Math.min(b, this.bot[j]); }
+        if (b - t < p.gap + 30) continue;            // sem espaço: não coloca
+        const tip = p.top ? b - p.gap : t + p.gap;
+        this.obs.push({ x: p.i * SEG, w: 30, top: p.top, tip });
+        this.obs.sort((a, c) => a.x - c.x);
+      }
+    }
+  }
+
+  topAt(x) {
+    const f = x / SEG; let i = Math.floor(f); if (i < 0) i = 0;
+    this.ensure(i + 4);
+    return this.top[i] + (this.top[i + 1] - this.top[i]) * (f - i);
+  }
+  botAt(x) {
+    const f = x / SEG; let i = Math.floor(f); if (i < 0) i = 0;
+    this.ensure(i + 4);
+    return this.bot[i] + (this.bot[i + 1] - this.bot[i]) * (f - i);
+  }
+
+  // primeiro obstáculo cujo fim está além de x
+  firstObsFrom(x) {
+    const o = this.obs; let lo = 0, hi = o.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (o[m].x + o[m].w < x) lo = m + 1; else hi = m; }
+    return lo;
+  }
+
+  hits(x, y) {
+    for (const sx of [x - R * 0.7, x, x + R * 0.7]) {
+      if (y - R < this.topAt(sx) || y + R > this.botAt(sx)) return true;
+    }
+    this.ensure(Math.floor((x + R) / SEG) + 4);
+    for (let k = this.firstObsFrom(x - R); k < this.obs.length; k++) {
+      const o = this.obs[k];
+      if (o.x > x + R) break;
+      const y0 = o.top ? -1e4 : o.tip, y1 = o.top ? o.tip : 1e4;
+      const cx = clamp(x, o.x, o.x + o.w), cy = clamp(y, y0, y1);
+      const dx = x - cx, dy = y - cy;
+      if (dx * dx + dy * dy < R * R) return true;
+    }
+    return false;
+  }
+}
+
+export class Runner {
+  constructor(cave) {
+    this.cave = cave; this.f = 0; this.x = START_X; this.y = H / 2;
+    this.vy = 0; this.hold = false; this.inv = 0;
+  }
+  speed() { return 4 + Math.min(4, (this.x - START_X) / 9000); }
+  // avança um quadro; devolve true se bateu
+  step() {
+    this.vy = clamp(this.vy + (this.hold ? -THRUST : GRAVITY), -MAX_VY, MAX_VY);
+    this.y += this.vy;
+    this.x += this.speed();
+    this.f++;
+    if (this.inv > 0) { this.inv--; return false; }
+    return this.cave.hits(this.x, this.y);
+  }
+  revive() {
+    this.y = (this.cave.topAt(this.x) + this.cave.botAt(this.x)) / 2;
+    this.vy = 0; this.hold = false; this.inv = REVIVE_INV;
+  }
+}
+
+// Reprodução de um fantasma: rec = {inputs:[quadros em que o toque mudou], revives:[quadros], death_frame}
+export class Ghost {
+  constructor(cave, rec) {
+    this.r = new Runner(cave); this.rec = rec; this.k = 0;
+    this.dead = false; this.gone = false; this.invalid = false;
+  }
+  step() {
+    if (this.dead || this.gone) return false;
+    const r = this.r, ins = this.rec.inputs;
+    while (this.k < ins.length && ins[this.k] === r.f) { r.hold = !r.hold; this.k++; }
+    const hit = r.step();
+    if (hit) {
+      if (this.rec.revives.includes(r.f)) { r.revive(); return false; }
+      this.dead = true;
+      if (r.f !== this.rec.death_frame) this.invalid = true;
+      return true;
+    }
+    if (r.f >= this.rec.death_frame) {
+      // o registro acabou sem batida (bot que sobreviveu ou dado adulterado): some sem explodir
+      this.gone = true;
+      if (!this.rec.survived) this.invalid = true;
+    }
+    return false;
+  }
+}
+
+const BOT_SKINS = ['classico', 'classico', 'classico', 'classico', 'lava', 'limo', 'neon', 'ouro', 'arco'];
+
+// Bot com habilidade variável — usado no modo demo para simular "o mundo" antes do backend existir.
+export function makeBot(cave, seed, maxF = FPS * 150) {
+  const rng = mulberry32(seed);
+  const skill = Math.pow(rng(), 1.5);
+  const look = 40 + skill * 110;
+  const react = 2 + Math.floor((1 - skill) * 8);
+  const err = (1 - skill) * 110 + 14;
+  const lead = 4 + skill * 8;
+  const slip = 0.004 * (1 - skill) + 0.0008;   // chance por quadro de "vacilar"
+  let slipT = 0;
+  const r = new Runner(cave);
+  const inputs = [];
+  let want = false, bias = 0, died = false;
+  while (r.f < maxF) {
+    if (r.f % react === 0) {
+      bias = (bias + (rng() - 0.5) * err * 0.6) * 0.9;
+      const tx = r.x + look;
+      let t = cave.topAt(tx), b = cave.botAt(tx);
+      for (let k = cave.firstObsFrom(r.x); k < cave.obs.length; k++) {
+        const o = cave.obs[k];
+        if (o.x > tx + 30) break;
+        if (o.top) t = Math.max(t, o.tip); else b = Math.min(b, o.tip);
+        break;
+      }
+      const target = (t + b) / 2 + bias + (rng() - 0.5) * err;
+      want = r.y + r.vy * lead > target;
+    }
+    if (slipT > 0) { slipT--; want = !want; }
+    else if (rng() < slip) slipT = 6 + Math.floor(rng() * 14);
+    if (want !== r.hold) { inputs.push(r.f); r.hold = want; }
+    if (r.step()) { died = true; break; }
+  }
+  return {
+    inputs, revives: [], death_frame: r.f, distance: meters(r.x),
+    skin: BOT_SKINS[Math.floor(rng() * BOT_SKINS.length)], survived: !died, bot: true,
+  };
+}

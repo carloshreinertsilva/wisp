@@ -1,0 +1,27 @@
+{
+  "name": "wisp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Wisp!: uma caverna nova por dia, com os fantasmas de quem já jogou.",
+  "scripts": {
+    "dev": "python -m http.server 5173",
+    "build": "node scripts/build-www.mjs",
+    "sync": "npm run build && npx cap sync",
+    "android": "npm run sync && npx cap open android",
+    "assets": "npx capacitor-assets generate --iconBackgroundColor \"#120d1f\" --iconBackgroundColorDark \"#120d1f\" --splashBackgroundColor \"#120d1f\" --splashBackgroundColorDark \"#120d1f\""
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "^9.0.0",
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/ios": "^9.1.0",
+    "@capacitor/share": "^9.0.2",
+    "@capacitor/splash-screen": "^9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.1.0"
+  }
+}
