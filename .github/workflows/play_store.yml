@@ -1,0 +1,96 @@
+# Android: Actions → "Android: Play Store" → Run workflow, escolhendo a faixa.
+#
+# Mesmo esquema do CapiBlocks: conta de serviço play-publicador (secret
+# PLAY_SERVICE_ACCOUNT_JSON) e chave de envio do .aab (secrets ANDROID_KEYSTORE_*,
+# criados por tool/gerar_chave_android.ps1).
+#   verificar      só confere a chave da Play Store, sem enviar nada;
+#   somente-pacote gera o .aab assinado como artefato. O PRIMEIRO envio de um app
+#                  novo é manual no Play Console (a API só aceita depois disso);
+#   internal/alpha/beta/production compila e envia à faixa. Produção só com o OK do Carlos.
+name: 'Android: Play Store'
+
+on:
+  workflow_dispatch:
+    inputs:
+      faixa:
+        description: 'Faixa da Play Store'
+        type: choice
+        options: [verificar, somente-pacote, internal, alpha, beta, production]
+        default: somente-pacote
+      situacao:
+        description: 'completed = publica; draft = rascunho na Play Console'
+        type: choice
+        options: [completed, draft]
+        default: completed
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-store
+  cancel-in-progress: false
+
+jobs:
+  verificar:
+    name: Verifica a chave da Play Store
+    if: ${{ inputs.faixa == 'verificar' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install --quiet google-auth requests
+      - env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 tool/play_verificar.py
+
+  enviar:
+    name: Compila (e envia) o .aab
+    if: ${{ inputs.faixa != 'verificar' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - name: Copia o jogo para o projeto Android
+        run: npm run build && npx cap sync android
+      - name: Chave de envio
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_B64" || { echo "::error::Falta o secret ANDROID_KEYSTORE_B64 (rode tool/gerar_chave_android.ps1)"; exit 1; }
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.p12"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.p12" >> "$GITHUB_ENV"
+      # versionCode = número da execução: cresce a cada envio, como a Play Store exige.
+      - name: Gradle (bundleRelease)
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: chmod +x gradlew && ./gradlew bundleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wisp-aab-${{ github.run_number }}
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30
+      - name: Envia à Play Store
+        if: ${{ inputs.faixa != 'somente-pacote' }}
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: br.dev.chstech.wisp
+          releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
+          track: ${{ inputs.faixa }}
+          status: ${{ inputs.situacao }}
+      - name: Apaga a chave de envio
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.p12"
