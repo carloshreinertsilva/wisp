@@ -74,8 +74,10 @@ const cave = new Cave(DAY);
 let pool = [];          // registros de fantasmas (outros jogadores / bots)
 let ghosts = [];        // Ghost em reprodução nesta partida
 let player, run, state = 'loading', countdownT = 0, sessionPlays = 0;
-let particles = [], deathMarks = [], shake = 0, frameT = 0;
+let particles = [], deathMarks = [], shake = 0, frameT = 0, trail = [];
 const input = { down: false };
+// nas primeiras partidas a etiqueta "VOCÊ" fica mais tempo na tela
+let introRuns = Number(localStorage.getItem('fdd:intro') || 0);
 
 function newRun() {
   player = new Runner(cave);
@@ -83,7 +85,25 @@ function newRun() {
   const own = store.runs.slice(-5).map((r) => ({ ...r, own: true }));
   const list = pool.slice(0, CONFIG.ghostLimit).concat(own);
   ghosts = list.map((rec) => { const g = new Ghost(cave, rec); g.own = !!rec.own; return g; });
-  particles = []; deathMarks = []; shake = 0;
+  particles = []; deathMarks = []; shake = 0; trail = [];
+}
+
+// ---------- vitrine do menu: os fantasmas de hoje voando no fundo ----------
+let attract = null;
+function resetAttract() {
+  const recs = pool.slice(0, 80);
+  attract = { ghosts: recs.map((rec) => new Ghost(cave, rec)), camX: START_X, marks: [], wait: 0 };
+}
+function stepAttract() {
+  if (!attract) return;
+  let lead = -1;
+  for (const g of attract.ghosts) {
+    if (g.step()) { burst(g.r.x, g.r.y, skinColor(g.rec.skin, frameT), 6, 2.2, 0.3); attract.marks.push({ x: g.r.x, y: g.r.y }); }
+    if (!g.dead && !g.gone) lead = Math.max(lead, g.r.x);
+  }
+  if (lead < 0) { if (++attract.wait > 90) resetAttract(); return; }
+  // a câmera segue o grupo da frente sem dar trancos
+  attract.camX += (lead - 60 - attract.camX) * 0.05;
 }
 
 // ---------- carregamento ----------
@@ -102,9 +122,10 @@ async function load() {
   for (let i = 0; i < botCount; i++) pool.push(makeBot(cave, hashStr(DAY) + i * 7919));
   pool.sort(() => Math.random() - 0.5);
   $('ghostLabel').textContent = net.online()
-    ? `👻 ${real.length} jogadores hoje${nBots ? ` + ${nBots} bots` : ""}`
-    : `👻 ${pool.length} fantasmas (modo demo)`;
+    ? (real.length >= 5 ? `${real.length} fantasmas na caverna hoje` : 'Seja um dos primeiros fantasmas de hoje')
+    : `${pool.length} fantasmas (modo demo)`;
   newRun();
+  resetAttract();
   state = 'ready';
   $('playBtn').disabled = false;
   updateBest();
@@ -112,7 +133,7 @@ async function load() {
 }
 
 function updateBest() {
-  $('bestLabel').textContent = store.best ? `Seu recorde hoje: ${store.best} m · ${store.plays} partida(s)` : '';
+  $('bestLabel').textContent = store.best ? `Seu recorde hoje: ${store.best} m` : '';
 }
 
 // ---------- seletor de skins ----------
@@ -286,6 +307,7 @@ async function arm() {
 function launch() {
   if (state !== 'armed') return;
   state = 'playing';
+  introRuns++; localStorage.setItem('fdd:intro', String(introRuns));
 }
 
 function onDeath() {
@@ -364,6 +386,7 @@ function toMenu() {
   newRun();
   updateBest();
   state = 'ready';
+  resetAttract();
   show('start');
 }
 
@@ -424,6 +447,7 @@ function fakeAd(seconds, why) {
 function tick() {
   if (input.down !== player.hold) { run.inputs.push(player.f); player.hold = input.down; }
   const hit = player.step();
+  trail.push({ x: player.x, y: player.y }); if (trail.length > 14) trail.shift();
   for (const g of ghosts) {
     if (g.step()) {
       burst(g.r.x, g.r.y, skinColor(g.rec.skin, frameT), 7, 2.5, 0.35);
@@ -456,8 +480,15 @@ function view() {
   return { s, vw: cw / s, offY: (ch - H * s) / 2 };
 }
 
+const FONT = 'ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", system-ui, sans-serif';
+
 function render() {
   const { s, vw, offY } = view();
+  const showcase = state === 'ready' && attract;
+  const gl = showcase ? attract.ghosts : ghosts;
+  const marks = showcase ? attract.marks : deathMarks;
+  // largada: os fantasmas aparecem aos poucos, depois que o jogador já se achou
+  const gFade = showcase ? 1 : Math.max(0, Math.min(1, (player.f - 25) / 50));
   const hue = cave.hue;
   const rock = `hsl(${hue} 30% 14%)`;
   const edge = `hsl(${hue} 45% 32%)`;
@@ -466,7 +497,7 @@ function render() {
 
   const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0;
   if (shake) shake *= 0.88; if (shake < 0.5) shake = 0;
-  const camX = player.x - Math.min(vw * 0.3, 90 + vw * 0.08);
+  const camX = (showcase ? attract.camX : player.x) - Math.min(vw * 0.3, 90 + vw * 0.08);
   ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (sx - camX * s), dpr * (offY + sy));
   const topY = -offY / s - 20, botY = H + offY / s + 20;
 
@@ -484,7 +515,7 @@ function render() {
   ctx.beginPath(); for (let i = i0; i <= i1; i++) ctx.lineTo(i * SEG, cave.bot[i]); ctx.stroke();
 
   // marcas de distância
-  ctx.font = 'bold 14px system-ui'; ctx.textAlign = 'center';
+  ctx.font = `bold 14px ${FONT}`; ctx.textAlign = 'center';
   const m0 = Math.max(100, Math.ceil(meters(camX) / 100) * 100);
   for (let m = m0; START_X + m * 20 < camX + vw; m += 100) {
     const x = START_X + m * 20;
@@ -505,31 +536,44 @@ function render() {
 
   // cemitério: onde fantasmas morreram nesta partida
   ctx.strokeStyle = 'rgba(255,120,120,.35)'; ctx.lineWidth = 2;
-  for (const d of deathMarks) {
+  for (const d of marks) {
     if (d.x < camX - 20 || d.x > camX + vw + 20) continue;
     ctx.beginPath(); ctx.moveTo(d.x - 4, d.y - 4); ctx.lineTo(d.x + 4, d.y + 4); ctx.moveTo(d.x + 4, d.y - 4); ctx.lineTo(d.x - 4, d.y + 4); ctx.stroke();
   }
 
-  // fantasmas vivos
-  ctx.lineCap = 'round'; ctx.lineWidth = R * 1.1;
-  for (const g of ghosts) {
-    if (g.dead || g.gone) continue;
-    ctx.globalAlpha = 0.07; ctx.strokeStyle = skinColor(g.rec.skin, frameT);
-    ctx.beginPath(); ctx.moveTo(g.r.x - 34, g.r.y - g.r.vy * 7); ctx.lineTo(g.r.x, g.r.y); ctx.stroke();
+  // fantasmas vivos: menores, sem contorno e translúcidos, para o jogador se destacar
+  if (gFade > 0) {
+    ctx.lineCap = 'round'; ctx.lineWidth = R * 0.9;
+    for (const g of gl) {
+      if (g.dead || g.gone) continue;
+      ctx.globalAlpha = 0.06 * gFade; ctx.strokeStyle = skinColor(g.rec.skin, frameT);
+      ctx.beginPath(); ctx.moveTo(g.r.x - 30, g.r.y - g.r.vy * 6); ctx.lineTo(g.r.x, g.r.y); ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+    for (const g of gl) {
+      if (g.dead || g.gone) continue;
+      ctx.globalAlpha = (showcase ? 0.5 : g.own ? 0.4 : 0.2) * gFade;
+      drawBlob(g.r.x, g.r.y, skinColor(g.rec.skin, frameT), g.r.vy, false, 0.82);
+      if (g.own) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(g.r.x, g.r.y, R + 2, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+    }
+    ctx.globalAlpha = 1;
   }
-  ctx.lineCap = 'butt';
-  for (const g of ghosts) {
-    if (g.dead || g.gone) continue;
-    ctx.globalAlpha = g.own ? 0.45 : 0.22;
-    drawBlob(g.r.x, g.r.y, skinColor(g.rec.skin, frameT), g.r.vy, false);
-    if (g.own) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(g.r.x, g.r.y, R + 3, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
-  }
-  ctx.globalAlpha = 1;
 
-  // jogador
-  if (!run.crashed) {
+  // jogador: rastro de luz, auréola e contorno
+  if (!showcase && !run.crashed) {
+    const col = skinColor(skin, frameT);
+    for (let i = 0; i < trail.length; i++) {
+      const t = (i + 1) / trail.length;
+      ctx.globalAlpha = 0.28 * t; ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(trail[i].x, trail[i].y, R * (0.35 + 0.55 * t), 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    const halo = ctx.createRadialGradient(player.x, player.y, R * 0.6, player.x, player.y, R * 3.2);
+    halo.addColorStop(0, 'rgba(255,255,255,.32)'); halo.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(player.x, player.y, R * 3.2, 0, 7); ctx.fill();
     const blink = player.inv > 0 && Math.floor(frameT / 4) % 2;
-    if (!blink) drawBlob(player.x, player.y, skinColor(skin, frameT), player.vy, true);
+    if (!blink) drawBlob(player.x, player.y, col, player.vy, true);
+    drawYou(s);
   }
 
   // partículas
@@ -545,28 +589,58 @@ function render() {
     const alive = ghosts.filter((g) => !g.dead && !g.gone).length;
     const top = Math.max(14, offY * 0.5 - 30);
     ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
-    ctx.font = '900 40px system-ui'; ctx.fillText(`${meters(player.x)} m`, cw / 2, top + 36);
-    ctx.font = '700 15px system-ui'; ctx.fillStyle = 'rgba(255,255,255,.7)';
-    ctx.fillText(`👻 ${alive} vivos · 💀 ${deathMarks.length}`, cw / 2, top + 60);
+    ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 12;
+    ctx.font = `900 42px ${FONT}`; ctx.fillText(`${meters(player.x)} m`, cw / 2, top + 38);
+    ctx.shadowBlur = 0;
+    ctx.font = `700 14px ${FONT}`; ctx.fillStyle = 'rgba(255,255,255,.65)';
+    ctx.fillText(`${alive} fantasmas no ar · ${deathMarks.length} já bateram`, cw / 2, top + 62);
   }
   if (state === 'armed') {
-    ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '800 22px system-ui';
+    ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = `800 22px ${FONT}`;
     ctx.globalAlpha = 0.6 + 0.4 * Math.abs(Math.sin(frameT / 20));
-    ctx.fillText('Segure para voar 👆', cw / 2, ch / 2 + 70); ctx.globalAlpha = 1;
+    ctx.fillText('Segure para voar', cw / 2, ch / 2 + 80); ctx.globalAlpha = 1;
   }
   if (state === 'countdown') {
-    ctx.font = '900 80px system-ui'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    ctx.font = `900 80px ${FONT}`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
     ctx.fillText(String(Math.ceil(countdownT / 30)), cw / 2, ch / 2 + 28);
   }
 }
 
-function drawBlob(x, y, color, vy, isPlayer) {
+// etiqueta "VOCÊ" com setinha sobre o jogador, no começo da partida
+function drawYou(s) {
+  const hold = introRuns <= 3 ? 240 : 110;
+  let a = 1;
+  if (state === 'playing' || state === 'dead') a = Math.max(0, Math.min(1, (hold - player.f) / 30));
+  else if (state !== 'armed') a = 0;
+  if (a <= 0) return;
+  const k = 1 / s; // tamanho fixo na tela, independente do zoom do mundo
+  const bob = Math.sin(frameT / 9) * 3 * k;
+  const x = player.x, y = player.y - R - 14 * k + bob;
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.font = `900 ${13 * k}px ${FONT}`; ctx.textAlign = 'center';
+  const w = ctx.measureText('VOCÊ').width + 16 * k, h = 22 * k;
+  ctx.fillStyle = '#ffd34d';
+  ctx.beginPath(); ctx.roundRect(x - w / 2, y - h - 7 * k, w, h, 11 * k); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x - 6 * k, y - 8 * k); ctx.lineTo(x + 6 * k, y - 8 * k); ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#1a1230'; ctx.fillText('VOCÊ', x, y - 13.5 * k);
+  if (state === 'armed') {
+    // anel pulsando enquanto espera o primeiro toque
+    const p = (frameT % 60) / 60;
+    ctx.globalAlpha = a * (1 - p); ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 2.5 * k;
+    ctx.beginPath(); ctx.arc(x, player.y, R + 4 + p * 22, 0, 7); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawBlob(x, y, color, vy, isPlayer, scale = 1) {
+  const r = R * scale;
   ctx.fillStyle = color;
-  ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill();
-  if (isPlayer) { ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 2; ctx.stroke(); }
-  const ey = y - 2 + Math.max(-2, Math.min(2, vy * 0.4));
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  if (isPlayer) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke(); }
+  const ey = y - 2 * scale + Math.max(-2, Math.min(2, vy * 0.4));
   ctx.fillStyle = '#1a1230';
-  ctx.beginPath(); ctx.arc(x + 3, ey, 2.4, 0, 7); ctx.arc(x + 8, ey, 2.4, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 3 * scale, ey, 2.4 * scale, 0, 7); ctx.arc(x + 8 * scale, ey, 2.4 * scale, 0, 7); ctx.fill();
 }
 
 // ---------- laço principal ----------
@@ -581,6 +655,9 @@ function loop(now) {
   } else if (state === 'countdown') {
     countdownT -= dt / STEP;
     if (countdownT <= 0) { countdownT = 0; state = 'playing'; acc = 0; }
+  } else if (state === 'ready') {
+    acc += dt;
+    while (acc >= STEP) { stepAttract(); acc -= STEP; }
   }
   for (const p of particles) { p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.life--; }
   particles = particles.filter((p) => p.life > 0);

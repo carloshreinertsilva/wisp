@@ -10,97 +10,172 @@
 <meta property="og:title" content="Wisp! 👻">
 <meta property="og:description" content="Uma caverna nova por dia. Quantos metros você aguenta?">
 <style>
-  :root { --bg:#120d1f; --fg:#f4efff; --muted:#a99cc8; --accent:#ffd34d; --card:rgba(24,17,42,.92); }
+  :root {
+    --bg:#120d1f; --fg:#f6f1ff; --muted:#b3a7d6; --accent:#ffd34d; --accent-d:#d9a514; --violet:#7b5cff; --violet-d:#4f37c4;
+    --font: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); overflow:hidden;
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select:none; -webkit-user-select:none; }
-  canvas { position:fixed; inset:0; width:100vw; height:100vh; touch-action:none; display:block; }
-  .screen { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:20px;
+    font-family:var(--font); user-select:none; -webkit-user-select:none; }
+  canvas { position:fixed; inset:0; width:100vw; height:100vh; touch-action:none; display:block; z-index:0; }
+  .screen { position:fixed; inset:0; z-index:2; display:none; align-items:center; justify-content:center; padding:20px;
     padding-top:max(20px, env(safe-area-inset-top)); padding-bottom:max(20px, env(safe-area-inset-bottom)); pointer-events:none; }
-  .screen.on { display:flex; }
-  .card { pointer-events:auto; background:var(--card); border:1px solid rgba(255,255,255,.08); border-radius:22px;
-    padding:22px 20px; width:min(380px, 100%); text-align:center; box-shadow:0 20px 60px rgba(0,0,0,.5); backdrop-filter:blur(6px); }
-  h1 { margin:0; font-size:30px; letter-spacing:.06em; font-weight:900; }
-  .sub { color:var(--muted); font-size:14px; margin-top:4px; }
-  .big { font-size:56px; font-weight:900; line-height:1; margin:6px 0 4px; }
-  .pct { font-size:18px; font-weight:700; color:var(--accent); min-height:24px; }
-  .bar { font-size:22px; letter-spacing:2px; margin:12px 0 4px; }
-  .row { display:flex; gap:10px; justify-content:center; margin-top:14px; flex-wrap:wrap; }
-  button { font:inherit; border:0; border-radius:14px; padding:13px 18px; font-weight:800; font-size:16px; cursor:pointer;
-    color:#1a1230; background:var(--fg); flex:1 1 auto; }
-  button.primary { background:var(--accent); }
-  button.ghost { background:transparent; color:var(--fg); border:1px solid rgba(255,255,255,.25); }
-  button.revive { background:#5cf0a8; width:100%; }
-  button:active { transform:scale(.97); }
-  .skins { display:flex; gap:8px; justify-content:center; margin:16px 0 6px; flex-wrap:wrap; }
-  .skin { width:40px; height:40px; border-radius:50%; position:relative; cursor:pointer; border:3px solid transparent; flex:0 0 auto; padding:0; }
-  .skin.sel { border-color:var(--fg); }
+  .screen.on { display:flex; animation:fadeIn .25s ease-out; }
+  .screen.dim { background:radial-gradient(ellipse at 50% 45%, rgba(14,9,28,.55), rgba(8,5,16,.85)); }
+  @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+  @keyframes rise { from { opacity:0; transform:translateY(18px) scale(.97); } to { opacity:1; transform:none; } }
+  .ico { width:1em; height:1em; vertical-align:-.14em; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+
+  /* ---------- tela inicial ---------- */
+  #start { flex-direction:column; justify-content:space-between; padding-left:24px; padding-right:24px;
+    background:
+      linear-gradient(180deg, rgba(10,6,22,.55) 0%, rgba(10,6,22,0) 20%, rgba(10,6,22,0) 70%, rgba(10,6,22,.75) 100%),
+      radial-gradient(ellipse at 50% 45%, rgba(10,6,22,.05) 0%, rgba(10,6,22,.35) 85%); }
+  .pill { display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:99px; font-size:13px; font-weight:800;
+    letter-spacing:.04em; color:var(--fg); background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12); backdrop-filter:blur(8px); }
+  .pill .dot { width:8px; height:8px; border-radius:50%; background:#5cf0a8; box-shadow:0 0 10px #5cf0a8; }
+  .title-mid { display:flex; flex-direction:column; align-items:center; text-align:center; width:100%; }
+  .logo { position:relative; display:flex; align-items:flex-end; justify-content:center; margin-bottom:4px; }
+  .logo h1 { margin:0; font-size:clamp(76px, 25vw, 112px); line-height:.9; font-weight:900; letter-spacing:-.035em; color:#fff;
+    transform:rotate(-5deg);
+    text-shadow:0 2px 0 #d9cdfd, 0 5px 0 var(--violet), 0 9px 0 var(--violet-d), 0 16px 30px rgba(0,0,0,.55), 0 0 60px rgba(160,130,255,.55); }
+  .logo h1 span { color:var(--accent); text-shadow:0 2px 0 #fff2bf, 0 5px 0 var(--accent-d), 0 9px 0 #9c7400, 0 16px 30px rgba(0,0,0,.55), 0 0 50px rgba(255,211,77,.6); }
+  .logo .wisp { position:absolute; width:58px; right:-34px; top:-38px; filter:drop-shadow(0 0 16px rgba(220,205,255,.85)); animation:float 3.2s ease-in-out infinite; }
+  @keyframes float { 0%,100% { transform:translateY(0) rotate(8deg); } 50% { transform:translateY(-10px) rotate(-4deg); } }
+  .tagline { margin:22px 0 0; font-size:16px; font-weight:700; color:#d2c8f0; max-width:290px; line-height:1.35; text-shadow:0 1px 8px rgba(10,6,22,.9), 0 0 2px rgba(10,6,22,.9); }
+  .meta span { text-shadow:0 1px 6px rgba(10,6,22,.9); }
+  .playbtn { pointer-events:auto; margin-top:34px; display:inline-flex; align-items:center; justify-content:center; gap:12px;
+    font:900 26px/1 var(--font); letter-spacing:.06em; color:#2a1a00; background:linear-gradient(180deg, #ffe58a, var(--accent));
+    border:0; border-radius:26px; padding:20px 54px 20px 44px; cursor:pointer;
+    box-shadow:0 7px 0 var(--accent-d), 0 12px 24px rgba(0,0,0,.45), 0 0 0 0 rgba(255,211,77,.5); animation:glow 2.2s ease-in-out infinite; }
+  .playbtn .ico { width:24px; height:24px; fill:#2a1a00; stroke:#2a1a00; stroke-width:2; }
+  .playbtn:active { transform:translateY(5px); box-shadow:0 2px 0 var(--accent-d), 0 6px 14px rgba(0,0,0,.4); }
+  .playbtn:disabled { filter:grayscale(.6) brightness(.8); animation:none; }
+  @keyframes glow { 0%,100% { box-shadow:0 7px 0 var(--accent-d), 0 12px 24px rgba(0,0,0,.45), 0 0 0 0 rgba(255,211,77,.45); }
+    50% { box-shadow:0 7px 0 var(--accent-d), 0 12px 24px rgba(0,0,0,.45), 0 0 0 14px rgba(255,211,77,0); } }
+  .meta { margin-top:22px; display:flex; flex-direction:column; gap:4px; font-size:14px; font-weight:700; color:var(--muted); }
+  .meta b { color:var(--fg); }
+  #bestLabel:empty { display:none; }
+  #bestLabel { color:var(--accent); }
+  .dock { pointer-events:auto; display:flex; justify-content:space-around; width:100%; max-width:400px; margin:0 auto; }
+  .dock button { background:none; border:0; padding:0; color:var(--fg); font:800 12px var(--font); letter-spacing:.03em;
+    display:flex; flex-direction:column; align-items:center; gap:7px; cursor:pointer; flex:0 0 auto; box-shadow:none;
+    text-shadow:0 1px 4px rgba(0,0,0,.6); }
+  .dock button:active { transform:none; box-shadow:none; }
+  .dock .well { width:58px; height:58px; border-radius:20px; display:grid; place-items:center;
+    background:linear-gradient(180deg, rgba(255,255,255,.13), rgba(255,255,255,.05)); border:1px solid rgba(255,255,255,.14);
+    box-shadow:0 4px 0 rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.12); backdrop-filter:blur(8px); }
+  .dock .ico { width:26px; height:26px; }
+  .dock button:active .well { transform:translateY(3px); box-shadow:0 1px 0 rgba(0,0,0,.35); }
+  .dock .c1 { color:#ffd34d; } .dock .c2 { color:#5cf0a8; } .dock .c3 { color:#ff7ae0; } .dock .c4 { color:#8fb8ff; }
+  .bottom { display:flex; flex-direction:column; align-items:center; gap:4px; width:100%; }
+
+  /* ---------- painéis (demais telas) ---------- */
+  .card { pointer-events:auto; position:relative; width:min(380px, 100%); text-align:center; padding:26px 22px 20px;
+    background:linear-gradient(180deg, rgba(48,34,88,.96), rgba(22,15,40,.97));
+    border:1px solid rgba(190,165,255,.22); border-radius:30px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.1), 0 8px 0 rgba(10,6,22,.6), 0 30px 80px rgba(0,0,0,.6);
+    max-height:calc(100vh - 40px); overflow:auto; animation:rise .3s cubic-bezier(.2,.9,.3,1.2); }
+  h2 { margin:0 0 4px; font-size:26px; font-weight:900; letter-spacing:-.01em; display:flex; align-items:center; justify-content:center; gap:10px; }
+  h2 .ico { width:26px; height:26px; }
+  .sub { color:var(--muted); font-size:14px; font-weight:600; margin-top:4px; }
+  .big { font-size:76px; font-weight:900; line-height:1; margin:8px 0 6px; letter-spacing:-.03em;
+    text-shadow:0 4px 0 var(--violet-d), 0 0 40px rgba(160,130,255,.5); }
+  .big small { font-size:.45em; color:var(--muted); text-shadow:none; margin-left:4px; }
+  .pct { font-size:18px; font-weight:800; color:var(--accent); min-height:24px; }
+  .bar { font-size:20px; letter-spacing:2px; margin:12px 0 4px; }
+  .row { display:flex; gap:10px; justify-content:center; margin-top:16px; flex-wrap:wrap; }
+  button { font:inherit; border:0; border-radius:16px; padding:14px 18px; font-weight:900; font-size:16px; cursor:pointer;
+    color:#1a1230; background:var(--fg); flex:1 1 auto; box-shadow:0 5px 0 #9d92bd; }
+  button:active { transform:translateY(4px); box-shadow:0 1px 0 #9d92bd; }
+  button.primary { background:linear-gradient(180deg, #ffe58a, var(--accent)); color:#2a1a00; box-shadow:0 5px 0 var(--accent-d); }
+  button.primary:active { box-shadow:0 1px 0 var(--accent-d); }
+  button.ghost { background:rgba(255,255,255,.08); color:var(--fg); border:1px solid rgba(255,255,255,.16); box-shadow:0 5px 0 rgba(0,0,0,.35); }
+  button.ghost:active { box-shadow:0 1px 0 rgba(0,0,0,.35); }
+  button.revive { background:linear-gradient(180deg, #8ff7c6, #5cf0a8); width:100%; box-shadow:0 5px 0 #2fae73; }
+  button.link { background:transparent; color:var(--muted); font-size:14px; padding:8px; font-weight:800; box-shadow:none; }
+  button.link:active { transform:none; color:var(--fg); }
+  .skins { display:flex; gap:12px; justify-content:center; margin:18px 0 8px; flex-wrap:wrap; }
+  .skin { width:48px; height:48px; border-radius:50%; position:relative; cursor:pointer; border:3px solid transparent; flex:0 0 auto; padding:0;
+    box-shadow:0 4px 0 rgba(0,0,0,.35), inset 0 -4px 0 rgba(0,0,0,.18); }
+  .skin.sel { border-color:#fff; box-shadow:0 0 0 4px rgba(255,255,255,.18), 0 4px 0 rgba(0,0,0,.35); }
   .skin .lock { position:absolute; right:-4px; bottom:-4px; font-size:14px; }
   .hint { color:var(--muted); font-size:13px; margin-top:10px; }
-  .toast { position:fixed; left:50%; bottom:40px; transform:translateX(-50%); background:#fff; color:#1a1230; padding:10px 16px;
-    border-radius:12px; font-weight:700; opacity:0; transition:opacity .2s; pointer-events:none; z-index:9; }
+  .toast { position:fixed; left:50%; bottom:40px; transform:translateX(-50%); background:#fff; color:#1a1230; padding:11px 18px;
+    border-radius:14px; font-weight:800; opacity:0; transition:opacity .2s; pointer-events:none; z-index:9; box-shadow:0 10px 30px rgba(0,0,0,.4); }
   .toast.on { opacity:1; }
   #ad .card { background:#000; }
   .small { font-size:12px; color:var(--muted); margin-top:8px; }
-  h2 { margin:0 0 2px; font-size:22px; font-weight:900; }
-  .card { max-height:calc(100vh - 40px); overflow:auto; }
-  button.play { font-size:20px; padding:16px; }
-  .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
-  .grid button { font-size:14px; padding:12px 8px; }
-  .row.slim { margin-top:6px; }
-  button.link { background:transparent; color:var(--muted); font-size:14px; padding:8px; font-weight:700; }
-  .tabs { display:flex; gap:6px; margin:12px 0 8px; background:rgba(255,255,255,.06); padding:4px; border-radius:12px; }
-  .tab { background:transparent; color:var(--muted); padding:8px; font-size:14px; border-radius:9px; }
+  .row.slim { margin-top:8px; }
+  .tabs { display:flex; gap:6px; margin:14px 0 10px; background:rgba(0,0,0,.25); padding:4px; border-radius:14px; }
+  .tab { background:transparent; color:var(--muted); padding:9px; font-size:14px; border-radius:10px; box-shadow:none; }
+  .tab:active { transform:none; box-shadow:none; }
   .tab.on { background:var(--fg); color:#1a1230; }
   .list { list-style:none; margin:6px 0 0; padding:0; text-align:left; }
-  .list li { display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:10px; font-size:15px; }
-  .list li:nth-child(odd) { background:rgba(255,255,255,.04); }
+  .list li { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:12px; font-size:15px; }
+  .list li:nth-child(odd) { background:rgba(255,255,255,.05); }
   .list li.me { background:rgba(255,211,77,.18); outline:1px solid rgba(255,211,77,.5); }
   .list li.gap { background:none; justify-content:center; color:var(--muted); padding:2px; }
   .list .pos { width:28px; font-weight:900; color:var(--muted); text-align:right; }
-  .list .dot { width:14px; height:14px; border-radius:50%; flex:0 0 auto; }
-  .list .nick { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; }
+  .list .dot { width:16px; height:16px; border-radius:50%; flex:0 0 auto; box-shadow:inset 0 -2px 0 rgba(0,0,0,.2); }
+  .list .nick { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:800; }
   .list .dist { font-weight:900; }
   .list .empty { justify-content:center; color:var(--muted); }
   .nickbox { font-size:14px; color:var(--muted); }
   .nickbox form { display:flex; gap:6px; margin-top:6px; }
   .nickbox input { flex:1; min-width:0; font:inherit; font-size:16px; padding:10px 12px; border-radius:12px; border:1px solid rgba(255,255,255,.2);
-    background:rgba(0,0,0,.25); color:var(--fg); user-select:text; -webkit-user-select:text; }
+    background:rgba(0,0,0,.3); color:var(--fg); user-select:text; -webkit-user-select:text; }
   .nickbox button { flex:0 0 auto; padding:10px 14px; font-size:14px; }
   .nickbox b { color:var(--fg); }
   .nickbox .link { padding:4px; font-size:13px; text-decoration:underline; }
-  .statgrid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 0; }
-  .stat { background:rgba(255,255,255,.05); border-radius:14px; padding:12px 8px; }
-  .stat b { display:block; font-size:26px; font-weight:900; }
-  .stat span { font-size:12px; color:var(--muted); }
+  .statgrid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:14px 0; }
+  .stat { background:rgba(0,0,0,.22); border:1px solid rgba(255,255,255,.07); border-radius:16px; padding:12px 8px; }
+  .stat b { display:block; font-size:28px; font-weight:900; }
+  .stat span { font-size:12px; font-weight:700; color:var(--muted); }
   .left { text-align:left; }
-  .help { text-align:left; padding-left:4px; list-style:none; font-size:15px; line-height:1.45; }
-  .help li { margin:10px 0; }
+  .help { text-align:left; padding:0; margin:14px 0 0; list-style:none; font-size:15px; line-height:1.45; counter-reset:passo; }
+  .help li { position:relative; padding-left:40px; margin:12px 0; min-height:28px; }
+  .help li::before { counter-increment:passo; content:counter(passo); position:absolute; left:0; top:-1px; width:28px; height:28px; border-radius:10px;
+    display:grid; place-items:center; font-weight:900; font-size:14px; color:#1a1230; background:var(--accent); box-shadow:0 3px 0 var(--accent-d); }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4.5a2.5 2.5 0 0 0 2.6 4M17 6h2.5a2.5 2.5 0 0 1-2.6 4"/></symbol>
+  <symbol id="i-bars" viewBox="0 0 24 24"><path d="M5 20v-8M12 20V5M19 20v-5"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.9-.8 1.9-1.9 0-.5-.2-.9-.5-1.3-.3-.3-.5-.8-.5-1.2 0-1.1.8-1.9 1.9-1.9h2.3A4.9 4.9 0 0 0 21 9.8C21 6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7.2" r="1.2"/><circle cx="15.2" cy="7.6" r="1.2"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.4M12 17h.01"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></symbol>
+  <symbol id="i-ghost" viewBox="0 0 64 64"><path d="M32 5C18.7 5 10 14.8 10 27.5v26.3c0 2.2 2.6 3.3 4.2 1.9l4.3-3.8 4.7 4.2c1.1 1 2.7 1 3.8 0L32 52l5 4.1c1.1 1 2.7 1 3.8 0l4.7-4.2 4.3 3.8c1.6 1.4 4.2.3 4.2-1.9V27.5C54 14.8 45.3 5 32 5z"/></symbol>
+</svg>
+
 <canvas id="game"></canvas>
 
 <div id="start" class="screen">
-  <div class="card">
-    <h1>WISP! 👻</h1>
-    <div class="sub" id="dayLabel">carregando…</div>
-    <div class="sub" id="ghostLabel">&nbsp;</div>
-    <div class="row"><button class="primary play" id="playBtn" disabled>JOGAR</button></div>
-    <div class="grid">
-      <button class="ghost" data-go="rank">🏆 Ranking</button>
-      <button class="ghost" data-go="stats">📊 Seus números</button>
-      <button class="ghost" data-go="skinsScr">🎨 Skins</button>
-      <button class="ghost" data-go="help">❓ Como jogar</button>
+  <div class="pill"><span class="dot"></span><span id="dayLabel">carregando…</span></div>
+  <div class="title-mid">
+    <div class="logo">
+      <svg class="wisp" viewBox="0 0 64 64" aria-hidden="true"><use href="#i-ghost" fill="#fff"/><circle cx="25" cy="28" r="4.2" fill="#1a1230"/><circle cx="38" cy="28" r="4.2" fill="#1a1230"/></svg>
+      <h1>Wisp<span>!</span></h1>
     </div>
-    <div class="small" id="bestLabel"></div>
+    <p class="tagline">Uma caverna nova por dia. Você voa junto com os fantasmas de quem já jogou.</p>
+    <button class="playbtn" id="playBtn" disabled><svg class="ico"><use href="#i-play"/></svg>JOGAR</button>
+    <div class="meta"><span id="ghostLabel">&nbsp;</span><span id="bestLabel"></span></div>
+  </div>
+  <div class="bottom">
+    <nav class="dock">
+      <button data-go="rank"><span class="well c1"><svg class="ico"><use href="#i-trophy"/></svg></span>Ranking</button>
+      <button data-go="stats"><span class="well c2"><svg class="ico"><use href="#i-bars"/></svg></span>Números</button>
+      <button data-go="skinsScr"><span class="well c3"><svg class="ico"><use href="#i-palette"/></svg></span>Skins</button>
+      <button data-go="help"><span class="well c4"><svg class="ico"><use href="#i-help"/></svg></span>Ajuda</button>
+    </nav>
     <button class="link" id="adPrivacy" hidden>Privacidade dos anúncios</button>
   </div>
 </div>
 
-<div id="rank" class="screen">
+<div id="rank" class="screen dim">
   <div class="card">
-    <h2>🏆 Ranking de hoje</h2>
+    <h2><svg class="ico" style="color:var(--accent)"><use href="#i-trophy"/></svg>Ranking de hoje</h2>
     <div class="sub" id="rankDay"></div>
     <div class="tabs"><button class="tab on" data-scope="all">Geral</button><button class="tab" data-scope="country" id="countryTab">Meu país</button></div>
     <div id="nickBox" class="nickbox"></div>
@@ -109,9 +184,9 @@
   </div>
 </div>
 
-<div id="stats" class="screen">
+<div id="stats" class="screen dim">
   <div class="card">
-    <h2>📊 Seus números</h2>
+    <h2><svg class="ico" style="color:#5cf0a8"><use href="#i-bars"/></svg>Seus números</h2>
     <div class="statgrid" id="statGrid"></div>
     <div class="sub left">Últimos 7 dias</div>
     <ol class="list" id="history"></ol>
@@ -119,9 +194,9 @@
   </div>
 </div>
 
-<div id="skinsScr" class="screen">
+<div id="skinsScr" class="screen dim">
   <div class="card">
-    <h2>🎨 Skins</h2>
+    <h2><svg class="ico" style="color:#ff7ae0"><use href="#i-palette"/></svg>Skins</h2>
     <div class="sub">Sua skin aparece no seu fantasma para todo mundo que joga depois de você.</div>
     <div class="skins" id="skins"></div>
     <div class="sub" id="skinName"></div>
@@ -129,22 +204,22 @@
   </div>
 </div>
 
-<div id="help" class="screen">
+<div id="help" class="screen dim">
   <div class="card">
-    <h2>❓ Como jogar</h2>
-    <ul class="help">
-      <li>👆 <b>Segure</b> para subir, <b>solte</b> para descer.</li>
-      <li>🗓️ Uma caverna nova todo dia à meia-noite (Brasília), <b>igual para todo mundo</b>.</li>
-      <li>👻 Os bonequinhos transparentes são <b>fantasmas</b> de quem já jogou hoje. Os ✕ marcam onde eles bateram.</li>
-      <li>🌍 O seu fantasma também aparece para os próximos jogadores. Capriche na skin!</li>
-      <li>🏆 Escolha um apelido para entrar no ranking do dia e compartilhe seu resultado.</li>
-    </ul>
+    <h2><svg class="ico" style="color:#8fb8ff"><use href="#i-help"/></svg>Como jogar</h2>
+    <ol class="help">
+      <li><b>Segure</b> para subir, <b>solte</b> para descer. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.</li>
+      <li>Uma caverna nova todo dia à meia-noite (Brasília), <b>igual para todo mundo</b>.</li>
+      <li>Os bonequinhos transparentes são <b>fantasmas</b> de quem já jogou hoje. Os ✕ marcam onde eles bateram.</li>
+      <li>O seu fantasma também aparece para os próximos jogadores. Capriche na skin!</li>
+      <li>Escolha um apelido para entrar no ranking do dia e compartilhe seu resultado.</li>
+    </ol>
     <div class="small"><a href="https://fase-do-dia.vercel.app/privacidade.html" target="_blank" rel="noopener" style="color:inherit">Política de privacidade</a></div>
     <div class="row"><button class="ghost" data-back>Voltar</button></div>
   </div>
 </div>
 
-<div id="over" class="screen">
+<div id="over" class="screen dim">
   <div class="card">
     <div class="sub" id="overDay"></div>
     <div class="big" id="overDist">0 m</div>
@@ -157,13 +232,13 @@
       <button class="ghost" id="againBtn">Jogar de novo</button>
     </div>
     <div class="row slim">
-      <button class="link" data-go="rank">🏆 Ranking</button>
-      <button class="link" id="menuBtn">☰ Menu</button>
+      <button class="link" data-go="rank">Ranking</button>
+      <button class="link" id="menuBtn">Menu</button>
     </div>
   </div>
 </div>
 
-<div id="ad" class="screen">
+<div id="ad" class="screen dim">
   <div class="card">
     <div class="sub">Anúncio simulado</div>
     <div class="big" id="adCount">3</div>
