@@ -9,7 +9,7 @@ export const CONFIG = {
   adsDemo: false,           // true = telas simuladas de anúncio no site (só para testar o fluxo; no app entram os do AdMob)
   // AdMob (só no app). Com testing: true usa os blocos de teste do Google, mesmo com os ids abaixo preenchidos.
   admob: {
-    testing: true,   // mude para false antes de publicar nas lojas
+    testing: false,  // true = blocos de teste do Google (para desenvolvimento)
     android: { rewarded: 'ca-app-pub-2477171262502738/8667915664', interstitial: 'ca-app-pub-2477171262502738/2131920764' },
     ios: { rewarded: 'ca-app-pub-2477171262502738/4808561706', interstitial: 'ca-app-pub-2477171262502738/2593461905' },
   },

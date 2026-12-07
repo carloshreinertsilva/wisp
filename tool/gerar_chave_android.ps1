@@ -5,8 +5,19 @@
 # A chave e a senha ficam em %USERPROFILE%\wisp-chave: GUARDE os dois (gerenciador de senhas + cópia de segurança).
 
 $ErrorActionPreference = 'Stop'
-$openssl = 'C:\Program Files\Git\usr\bin\openssl.exe'
-if (-not (Test-Path $openssl)) { $openssl = (Get-Command openssl).Source }
+# Procura o openssl do Git for Windows (instalado para todos ou só para o usuário) e, por último, no PATH.
+$gitDir = $null
+$git = Get-Command git -ErrorAction SilentlyContinue
+if ($git) { $gitDir = Split-Path (Split-Path $git.Source) }
+$candidatos = @('C:\Program Files\Git\usr\bin\openssl.exe', "$env:LOCALAPPDATA\Programs\Git\usr\bin\openssl.exe")
+if ($gitDir) { $candidatos = @("$gitDir\usr\bin\openssl.exe", "$gitDir\ucrt64\bin\openssl.exe", "$gitDir\mingw64\bin\openssl.exe") + $candidatos }
+$openssl = $candidatos | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $openssl) {
+  $cmd = Get-Command openssl -ErrorAction SilentlyContinue
+  if (-not $cmd) { Write-Error 'Não achei o openssl. Instale o Git for Windows ou o OpenSSL e rode de novo.' }
+  $openssl = $cmd.Source
+}
+Write-Host "Usando $openssl"
 
 $pasta = Join-Path $HOME 'wisp-chave'
 New-Item -ItemType Directory -Force -Path $pasta | Out-Null
