@@ -333,8 +333,8 @@ function arm() {
 }
 
 // ---------- regras do intersticial ----------
-// Nunca nas 5 primeiras corridas do dia, no mínimo 90 s e 4 corridas desde o último anúncio (de qualquer tipo),
-// nunca depois de um vídeo de reviver na mesma corrida, no máximo 6 por dia. Só na saída da tela de resultado.
+// A partir da 3ª corrida do dia e depois a cada 2 corridas, com no mínimo 60 s desde o último anúncio (de qualquer tipo),
+// nunca depois de um vídeo de reviver na mesma corrida, no máximo 10 por dia. Só na saída da tela de resultado.
 const adLog = (() => {
   const v = JSON.parse(localStorage.getItem('fdd:ads') || '{}');
   return v.day === DAY ? v : { day: DAY, n: 0, last: 0, since: 0 };
@@ -344,7 +344,7 @@ function noteAdShown() { adLog.last = Date.now(); adLog.since = 0; saveAdLog(); 
 async function maybeInterstitial(rewardedThisRun) {
   adLog.since++; saveAdLog();
   if (!ads.interstitialsOn() || rewardedThisRun) return;
-  if (store.plays <= 5 || adLog.n >= 6 || adLog.since < 4 || Date.now() - adLog.last < 90000) return;
+  if (store.plays < 3 || adLog.n >= 10 || adLog.since < 2 || Date.now() - adLog.last < 60000) return;
   adLog.n++; noteAdShown();
   state = 'ad'; show(null);
   await ads.showInterstitial(fakeAd);
