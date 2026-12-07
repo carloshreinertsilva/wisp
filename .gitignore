@@ -17,3 +17,5 @@ ios/App/DerivedData/
 ios/App/Pods/
 *.p8
 *.mobileprovision
+
+android-pacote/
