@@ -5,7 +5,7 @@ export const CONFIG = {
   supabaseAnonKey: 'sb_publishable_0nIhgqQdRnmgAiEgNIV2uw_5Kh_V0rL', // chave publishable (pública por design)
   ghostLimit: 300,          // quantos fantasmas aparecem por partida
   botFill: 150,             // com Supabase ligado: completa com bots até este número (bots nunca entram no ranking)
-  shareUrl: 'https://fase-do-dia.vercel.app', // link que vai no texto de compartilhar (o app não tem endereço próprio)
+  shareUrl: 'https://wispgame.vercel.app', // link que vai no texto de compartilhar (o app não tem endereço próprio)
   adsDemo: false,           // true = telas simuladas de anúncio no site (só para testar o fluxo; no app entram os do AdMob)
   // AdMob (só no app). Com testing: true usa os blocos de teste do Google, mesmo com os ids abaixo preenchidos.
   admob: {
