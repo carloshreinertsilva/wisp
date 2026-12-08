@@ -1,0 +1,70 @@
+# Diagnóstico: compila o build de release (assinado com uma chave descartável),
+# abre o app num emulador Android e guarda o logcat. Não envia nada à Play Store.
+name: 'Android: diagnóstico no emulador'
+
+on:
+  workflow_dispatch:
+    inputs:
+      api:
+        description: 'Nível de API do emulador'
+        default: '35'
+
+permissions:
+  contents: read
+
+jobs:
+  emulador:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm run build && npx cap sync android
+      - name: Chave descartável
+        run: |
+          keytool -genkeypair -storetype pkcs12 -keystore "$RUNNER_TEMP/teste.p12" -alias teste \
+            -storepass teste123 -keypass teste123 -keyalg RSA -keysize 2048 -validity 30 -dname "CN=teste"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/teste.p12" >> "$GITHUB_ENV"
+      - name: Gradle (assembleRelease)
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: teste123
+          ANDROID_KEY_ALIAS: teste
+          VERSION_CODE: '999'
+        run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install -r android/app/build/outputs/apk/release/app-release.apk
+            adb logcat -c
+            adb shell am start -W -n br.dev.chstech.wisp/.MainActivity || true
+            sleep 25
+            adb shell pidof br.dev.chstech.wisp || echo "PROCESSO NAO ESTA RODANDO"
+            adb logcat -d > logcat.txt || true
+            adb exec-out screencap -p > tela.png || true
+            grep -n -A40 "FATAL EXCEPTION\|AndroidRuntime" logcat.txt | head -150 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diagnostico
+          path: |
+            logcat.txt
+            tela.png
+          retention-days: 7
