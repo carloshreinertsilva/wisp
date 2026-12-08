@@ -7,7 +7,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'www');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);
-for (const f of ['index.html', 'privacidade.html', 'config.js', 'src', 'icons', 'assets/fonts']) {
+for (const f of ['index.html', 'privacidade.html', 'app-ads.txt', 'config.js', 'src', 'icons', 'assets/fonts']) {
   cpSync(join(root, f), join(out, f), { recursive: true });
 }
 console.log('www/ pronto');
