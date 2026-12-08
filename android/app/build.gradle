@@ -43,7 +43,8 @@ android {
     buildTypes {
         release {
             if (ksPath) signingConfig signingConfigs.release
-            minifyEnabled true
+            // Sem R8: ele removia classes que o WorkManager (usado pelo AdMob) acha por reflexão, e o app fechava ao abrir.
+            minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
