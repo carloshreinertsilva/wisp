@@ -10,8 +10,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const BASE = 'http://localhost:5173';
-const OUT = new URL('../loja/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const BASE = process.env.BASE || 'http://localhost:5173';
+// páginas das molduras (loja/): pelo mesmo servidor ou direto do disco (LOJA=file:///D:/Claude/Wordle/loja)
+const LOJA = process.env.LOJA || `${BASE}/loja`;
+// APPSTORE=1: capturas da App Store (iPhone 6,9", 1320x2868) em loja/appstore/, sem a imagem de destaque.
+const IOS = !!process.env.APPSTORE;
+const OUT = new URL(IOS ? '../loja/appstore/' : '../loja/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const PORT = 9333;
 const prof = join(tmpdir(), 'wisp-loja-chrome');
 rmSync(prof, { recursive: true, force: true });
@@ -47,8 +51,8 @@ const until = async (expr, timeout = 60000) => {
 const view = (width, height, deviceScaleFactor, mobile = true) =>
   cmd('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile });
 const go = async (url) => { const l = once('Page.loadEventFired'); await cmd('Page.navigate', { url }); await l; };
-const shot = async (file) => {
-  const { data } = await cmd('Page.captureScreenshot', { format: 'png' });
+const shot = async (file, clip) => {
+  const { data } = await cmd('Page.captureScreenshot', clip ? { format: 'png', clip } : { format: 'png' });
   writeFileSync(join(OUT, file), Buffer.from(data, 'base64'));
   console.log('ok', file);
 };
@@ -124,7 +128,7 @@ const dir = lang === 'pt' ? '' : lang + '/';
 mkdirSync(join(OUT, dir, 'capturas'), { recursive: true });
 const tx = TEXTOS[lang];
 // ---------- capturas do celular (400x800 com densidade 2 = 800x1600) ----------
-await view(400, 800, 2);
+await view(400, 800, IOS ? 3 : 2);
 await go(`${BASE}/?debug&bots=150&lang=${lang}`);
 await until(`window.__fdd && window.__fdd.state === 'ready' && document.getElementById('loading').classList.contains('done')`);
 await sleep(3200);
@@ -152,6 +156,7 @@ await js(`document.querySelector('[data-go="skinsScr"]').click(); 1`);
 await sleep(900);
 await shot(dir + 'capturas/5-skins.png');
 
+if (!IOS) {
 // ---------- fundo da imagem de destaque: a vitrine do menu, sem a interface ----------
 await view(1024, 500, 1, false);
 await go(`${BASE}/?debug&bots=150&lang=${lang}`);
@@ -161,20 +166,23 @@ await js(`document.querySelectorAll('.screen').forEach((e) => { e.style.visibili
 await sleep(2500);
 await shot(dir + 'capturas/fundo-destaque.png');
 
-await go(`${BASE}/loja/destaque.html?${new URLSearchParams({ tag: tx.tag, sub: tx.sub, bg: `${dir ? '../loja/' + dir : ''}capturas/fundo-destaque.png` })}`);
+await go(`${LOJA}/destaque.html?${new URLSearchParams({ tag: tx.tag, sub: tx.sub, bg: `${dir ? '../loja/' + dir : ''}capturas/fundo-destaque.png` })}`);
 await js(`document.fonts.ready.then(() => 1)`);
 await sleep(300);
 await shot(dir + 'destaque-1024x500.png');
+}
 
 // ---------- molduras com título (1080x1920) ----------
 const CAPS = tx.caps.map(([t, s], i) => [ARQS[i], t, s, CORES[i]]);
-await view(1080, 1920, 1, false);
+// App Store: a mesma moldura, mais alta (1080x2346,5 em CSS, gravada a 1320x2868)
+const H = IOS ? 2868 * 1080 / 1320 : 1920;
+await view(1080, Math.ceil(H), 1, false);
 for (const [i, [f, t, s, c]] of CAPS.entries()) {
-  const q = new URLSearchParams({ img: `${dir ? dir : ''}capturas/${f}.png`, t, s, c });
-  await go(`${BASE}/loja/captura.html?${q}`);
+  const q = new URLSearchParams({ img: `${IOS ? 'appstore/' : ''}${dir}capturas/${f}.png`, t, s, c, ...(IOS ? { h: String(H) } : {}) });
+  await go(`${LOJA}/captura.html?${q}`);
   await js(`Promise.all([document.fonts.ready, new Promise((r) => { const i = document.getElementById('i'); i.complete ? r() : i.onload = r; })]).then(() => 1)`);
   await sleep(200);
-  await shot(`${dir}captura-${i + 1}.png`);
+  await shot(`${dir}captura-${i + 1}.png`, IOS ? { x: 0, y: 0, width: 1080, height: H, scale: 1320 / 1080 } : undefined);
 }
 }
 

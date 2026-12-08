@@ -28,5 +28,11 @@
   document.getElementById('s').textContent = q.get('s') || '';
   document.getElementById('i').src = q.get('img');
   if (q.get('c')) document.body.style.setProperty('--c', q.get('c'));
+  // moldura mais alta (App Store): o celular cresce para ocupar a altura extra
+  if (q.get('h')) {
+    const h = Number(q.get('h')), ph = document.querySelector('.phone');
+    document.documentElement.style.height = document.body.style.height = h + 'px';
+    Object.assign(ph.style, { left: '90px', width: '900px', top: '500px', height: '1800px' });
+  }
 </script>
 </body></html>
