@@ -25,7 +25,7 @@ function log(...a) { console.log('[ads]', ...a); }
 
 async function loadRewarded() {
   if (!ready || !ids?.rewarded) return;
-  try { await AdMob.prepareRewardVideoAd({ adId: ids.rewarded, isTesting: testing }); rewardedLoaded = true; }
+  try { await AdMob.prepareRewardVideoAd({ adId: ids.rewarded, isTesting: testing }); rewardedLoaded = true; log('reward pronto'); }
   catch (e) { rewardedLoaded = false; log('reward não carregou', e?.message); }
 }
 async function loadInterstitial() {
@@ -37,9 +37,14 @@ async function loadInterstitial() {
 // Consentimento (Google UMP: Europa e onde a lei pedir) → permissão de rastreamento no iPhone → SDK.
 export async function initAds() {
   if (!native || !AdMob) return;
+  // Se o consentimento falhar (ex.: mensagem de privacidade não configurada no AdMob), segue sem ele:
+  // antes isso desligava todos os anúncios, inclusive o vídeo de reviver.
+  let info = {};
   try {
-    let info = await AdMob.requestConsentInfo();
+    info = await AdMob.requestConsentInfo();
     if (info.status === 'REQUIRED' && info.isConsentFormAvailable) info = await AdMob.showConsentForm();
+  } catch (e) { log('consentimento indisponível', e?.message); info = {}; }
+  try {
     if (platform === 'ios') {
       const t = await AdMob.trackingAuthorizationStatus();
       if (t.status === 'notDetermined') await AdMob.requestTrackingAuthorization();
@@ -56,8 +61,12 @@ export const rewardedAvailable = () => (native ? rewardedLoaded : !!CONFIG.adsDe
 export const interstitialsOn = () => (native ? ready : !!CONFIG.adsDemo);
 
 function once(event, fn) {
-  let h; AdMob.addListener(event, (d) => fn(d)).then((x) => { h = x; });
-  return () => h && h.remove();
+  // addListener pode devolver o "handle" direto ou uma Promise dele, conforme a versão do plugin.
+  let h, removed = false;
+  const take = (x) => { h = x; if (removed) h?.remove?.(); };
+  const r = AdMob.addListener(event, (d) => fn(d));
+  if (r && typeof r.then === 'function') r.then(take, () => {}); else take(r);
+  return () => { removed = true; h?.remove?.(); };
 }
 
 // Mostra o vídeo com recompensa. Resolve true se a pessoa ganhou a recompensa (assistiu até o fim).

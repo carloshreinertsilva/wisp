@@ -349,7 +349,7 @@ async function maybeInterstitial(rewardedThisRun) {
   if (store.plays < 3 || adLog.n >= 10 || adLog.since < 2 || Date.now() - adLog.last < 60000) return;
   adLog.n++; noteAdShown();
   state = 'ad'; show(null);
-  await ads.showInterstitial(fakeAd);
+  try { await ads.showInterstitial(fakeAd); } catch (e) { console.warn("intersticial falhou", e); }
 }
 
 // primeiro toque: decola já segurando
@@ -538,7 +538,8 @@ async function revive() {
   if (state !== 'dead') return;
   if (!canRevive()) { showOver(); return; }
   state = 'ad'; show(null);
-  const earned = await ads.showRewarded(fakeAd);
+  let earned = false;
+  try { earned = await ads.showRewarded(fakeAd); } catch (e) { console.warn("vídeo falhou", e); }
   noteAdShown();
   if (!earned) {
     // fechou o vídeo antes do fim (ou ele não abriu): volta ao fim de partida, sem reviver
