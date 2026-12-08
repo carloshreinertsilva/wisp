@@ -60,13 +60,29 @@ export async function initAds() {
 export const rewardedAvailable = () => (native ? rewardedLoaded : !!CONFIG.adsDemo);
 export const interstitialsOn = () => (native ? ready : !!CONFIG.adsDemo);
 
-function once(event, fn) {
+function once(event, fn, plugin = AdMob) {
   // addListener pode devolver o "handle" direto ou uma Promise dele, conforme a versão do plugin.
   let h, removed = false;
   const take = (x) => { h = x; if (removed) h?.remove?.(); };
-  const r = AdMob.addListener(event, (d) => fn(d));
+  const r = plugin.addListener(event, (d) => fn(d));
   if (r && typeof r.then === 'function') r.then(take, () => {}); else take(r);
   return () => { removed = true; h?.remove?.(); };
+}
+
+// Rede de segurança para o jogo nunca ficar preso esperando um anúncio:
+// se ele não abrir em 8 s, ou se o app voltar à tela e o aviso de "fechou" não chegar, segue o jogo.
+function watchdog(showedEvent, finish) {
+  let shown = false, back = 0;
+  const offShowed = once(showedEvent, () => { shown = true; clearTimeout(t0); });
+  const t0 = setTimeout(() => { if (!shown) { log('anúncio não abriu, seguindo'); finish(); } }, 8000);
+  const onVis = () => {
+    if (document.hidden || !shown) return;
+    clearTimeout(back);
+    back = setTimeout(() => { log('anúncio fechou sem aviso, seguindo'); finish(); }, 2500);
+  };
+  document.addEventListener('visibilitychange', onVis);
+  const offResume = Cap.Plugins.App ? once('resume', onVis, Cap.Plugins.App) : () => {};
+  return () => { clearTimeout(t0); clearTimeout(back); offShowed(); offResume(); document.removeEventListener('visibilitychange', onVis); };
 }
 
 // Mostra o vídeo com recompensa. Resolve true se a pessoa ganhou a recompensa (assistiu até o fim).
@@ -81,6 +97,7 @@ export function showRewarded(fakeAd) {
     offs.push(once('onRewardedVideoAdReward', () => { earned = true; }));
     offs.push(once('onRewardedVideoAdDismissed', finish));
     offs.push(once('onRewardedVideoAdFailedToShow', finish));
+    offs.push(watchdog('onRewardedVideoAdShowed', finish));
     AdMob.showRewardVideoAd().then(() => { earned = true; }, finish);
   });
 }
@@ -96,6 +113,7 @@ export function showInterstitial(fakeAd) {
     const finish = () => { if (done) return; done = true; offs.forEach((o) => o()); resolve(); loadInterstitial(); };
     offs.push(once('interstitialAdDismissed', finish));
     offs.push(once('interstitialAdFailedToShow', finish));
+    offs.push(watchdog('interstitialAdShowed', finish));
     AdMob.showInterstitial().catch(finish);
   });
 }
