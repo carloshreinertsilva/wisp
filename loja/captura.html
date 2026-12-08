@@ -32,7 +32,9 @@
   if (q.get('h')) {
     const h = Number(q.get('h')), ph = document.querySelector('.phone');
     document.documentElement.style.height = document.body.style.height = h + 'px';
-    Object.assign(ph.style, { left: '90px', width: '900px', top: '500px', height: '1800px' });
+    Object.assign(ph.style, q.get('ipad')
+      ? { left: '150px', width: '780px', top: '380px', height: '1040px', borderRadius: '40px' } // tela de iPad (3:4)
+      : { left: '90px', width: '900px', top: '500px', height: '1800px' });
   }
 </script>
 </body></html>
