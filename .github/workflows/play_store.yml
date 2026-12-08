@@ -91,6 +91,8 @@ jobs:
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
           track: ${{ inputs.faixa }}
           status: ${{ inputs.situacao }}
+          # Notas da versão (pt-BR, en-US, es-419): atualize antes de cada envio.
+          whatsNewDirectory: distribution/whatsnew
       - name: Apaga a chave de envio
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.p12"
