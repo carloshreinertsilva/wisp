@@ -78,6 +78,11 @@ export const es = {
   // partida
   "Segure para voar": "Mantén para volar",
   "Segure para ir à direita": "Mantén para ir a la derecha",
+  "Jogar deitado": "Jugar en horizontal",
+  "Jogar em pé": "Jugar en vertical",
+  "Modo em pé": "Modo vertical",
+  "Modo deitado": "Modo horizontal",
+  "<b>Segure</b> para subir, <b>solte</b> para descer. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.": "<b>Mantén</b> para subir, <b>suelta</b> para bajar. Eres el fantasmita con borde blanco y la etiqueta <b>TÚ</b>.",
   "VOCÊ": "TÚ",
   "{n} fantasmas no ar": "{n} fantasmas en el aire",
   "Passou {b} de {n} jogadores": "Superaste a {b} de {n} jugadores",

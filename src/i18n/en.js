@@ -77,6 +77,11 @@ export const en = {
   // partida
   "Segure para voar": "Hold to fly",
   "Segure para ir à direita": "Hold to go right",
+  "Jogar deitado": "Play sideways",
+  "Jogar em pé": "Play upright",
+  "Modo em pé": "Upright mode",
+  "Modo deitado": "Sideways mode",
+  "<b>Segure</b> para subir, <b>solte</b> para descer. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.": "<b>Hold</b> to go up, <b>let go</b> to go down. You're the little ghost with the white outline and the <b>YOU</b> tag.",
   "VOCÊ": "YOU",
   "{n} fantasmas no ar": "{n} ghosts in the air",
   "Passou {b} de {n} jogadores": "Passed {b} of {n} players",

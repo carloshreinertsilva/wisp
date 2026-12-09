@@ -16,12 +16,15 @@ const TZ = 'America/Sao_Paulo';
 const LAUNCH = '2026-12-06';
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
-// Tela em pé: o jogador sobe pela caverna e "segurar" leva para a direita.
-// Só a câmera gira; a simulação é a mesma, então os fantasmas e o ranking continuam valendo.
-// ?horizontal volta ao modo antigo, só para comparar.
-const VERT = !params.has('horizontal');
+// Dois jeitos de jogar, à escolha do jogador (botão no menu, lembrado no aparelho):
+// em pé (padrão): o jogador sobe pela caverna e "segurar" leva para a direita;
+// deitado: o modo original, da esquerda para a direita, e "segurar" sobe.
+// Só a câmera muda; a simulação é a mesma, então fantasmas e ranking valem nos dois.
+// ?horizontal / ?vertical forçam um modo (testes).
+const ORIENT_KEY = 'fdd:orient';
+let VERT = params.has('horizontal') ? false : params.has('vertical') ? true : localStorage.getItem(ORIENT_KEY) !== 'h';
 // direção "para cima" na tela, em coordenadas do mundo (para almas, confete e gravidade das partículas)
-const UPX = VERT ? 1 : 0, UPY = VERT ? 0 : -1;
+let UPX = VERT ? 1 : 0, UPY = VERT ? 0 : -1;
 // desempenho: quantos fantasmas são desenhados (todos continuam simulados e contados)
 const DRAW_GHOSTS = 40, MENU_GHOSTS = 30, MAX_PARTICLES = 350;
 // os fantasmas largam um pouco depois do jogador: passam pelos mesmos pontos ~0,3 s atrás,
@@ -72,6 +75,7 @@ if (skinById[skin]?.premium && !localStorage.getItem('fdd:owned:' + skin)) skin 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
 const ctx = canvas.getContext('2d');
+const mainCtx = ctx;
 const screens = {};
 for (const id of ['start', 'over', 'cont', 'ad', 'rank', 'stats', 'skinsScr', 'help']) screens[id] = $(id);
 let cur = null, prev = null;
@@ -346,7 +350,7 @@ function renderStats() {
 function arm() {
   if (state !== 'ready') return;
   sessionPlays++;
-  track('run_start', { cave: DAY_NUM, attempt: store.plays + 1, session_play: sessionPlays });
+  track('run_start', { cave: DAY_NUM, attempt: store.plays + 1, session_play: sessionPlays, mode: VERT ? 'vertical' : 'horizontal' });
   show(null);
   input.down = false;
   state = 'armed';
@@ -640,7 +644,7 @@ function tick() {
       ghostDeaths++;
       if (!g.show) continue;   // fantasma não desenhado: conta, mas não solta efeito
       burst(g.r.x, g.r.y, skinColor(g.rec.skin, frameT), 7, 2.5, 0.35);
-      particles.push({ kind: 'soul', x: g.r.x, y: g.r.y, vx: 0.4 + UPX * 0.9, vy: UPY * 0.9, life: 70, color: skinColor(g.rec.skin, frameT), alpha: 0.5 });
+      particles.push({ kind: 'soul', x: g.r.x, y: g.r.y, vx: 0.4 + UPX * 0.9, vy: UPY * 0.9, life: 70, color: ghostColor(g.rec.skin, frameT), alpha: 0.5 });
       deathMarks.push({ x: g.r.x, y: g.r.y });
       sfx('ghost', 70);
     }
@@ -790,7 +794,7 @@ function render() {
       if (g.dead || g.gone || (!showcase && !g.show)) continue;
       if (g.r.x < camX - 40 || g.r.x > camX + vw + 40) continue;
       ctx.globalAlpha = (showcase ? 0.55 : g.own ? 0.42 : 0.22) * gFade;
-      drawWisp(g.r.x, g.r.y, skinColor(g.rec.skin, frameT), g.r.vy, false, 0.82, g.r.f);
+      drawWispFast(g.r.x, g.r.y, ghostColor(g.rec.skin, frameT), g.r.vy, 0.82, g.r.f);
       if (g.own) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(g.r.x, g.r.y, R + 2, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
     }
     ctx.globalAlpha = 1;
@@ -819,7 +823,7 @@ function render() {
     ctx.globalAlpha = a; ctx.fillStyle = p.color;
     if (p.kind === 'soul') {
       const sw = Math.sin(p.life / 8) * 3;
-      drawWisp(p.x + (VERT ? 0 : sw), p.y + (VERT ? sw : 0), p.color, VERT ? 0 : -2, false, 0.6, p.life);
+      drawWispFast(p.x + (VERT ? 0 : sw), p.y + (VERT ? sw : 0), p.color, 0, 0.6, p.life);
     } else if (p.kind === 'ring') {
       ctx.strokeStyle = p.color; ctx.lineWidth = 3 * (p.life / p.max);
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.stroke();
@@ -948,7 +952,7 @@ function drawYou(s) {
 }
 
 // o "wisp": cabeça redonda (é ela que colide), cauda de chama e olhos que piscam
-function drawWisp(x, y, color, vy, isPlayer, scale = 1, t = 0) {
+function drawWisp(x, y, color, vy, isPlayer, scale = 1, t = 0, ctx = mainCtx) {
   const r = R * scale;
   const st = Math.max(-0.18, Math.min(0.18, vy * 0.035)); // estica ao cair, achata ao subir
   ctx.save();
@@ -985,6 +989,48 @@ function drawWisp(x, y, color, vy, isPlayer, scale = 1, t = 0) {
     if (closed) { ctx.fillRect(1.5 * scale, ey, 3.2 * scale, 1.4 * scale); ctx.fillRect(6.5 * scale, ey, 3.2 * scale, 1.4 * scale); }
     else { ctx.beginPath(); ctx.arc(3 * scale, ey, 2.4 * scale, 0, 7); ctx.arc(8 * scale, ey, 2.4 * scale, 0, 7); ctx.fill(); }
   }
+  ctx.restore();
+}
+
+
+// ---------- sprites dos fantasmas ----------
+// Desenhar o wisp com caminhos e transparência é caro no Safari do iPhone; com 40 fantasmas
+// juntos no começo da partida o FPS caía. Cada fantasma vira uma imagem pequena, desenhada
+// uma vez (por cor, tamanho e fase da cauda) e depois só carimbada com drawImage.
+const sprites = new Map();
+let spriteK = 0;
+const TAIL_PHASES = 6;
+function wispSprite(color, scale, phase) {
+  const K = dpr * cam.s;                       // pixels do aparelho por unidade do mundo
+  if (K !== spriteK) { sprites.clear(); spriteK = K; }
+  const key = `${color}|${scale}|${phase}`;
+  let sp = sprites.get(key);
+  if (sp) return sp;
+  if (sprites.size > 400) sprites.clear();
+  const r = R * scale;
+  const ax = Math.ceil(2.9 * r * K) + 2, ay = Math.ceil(1.3 * r * K) + 2;
+  const c = document.createElement('canvas');
+  c.width = ax + Math.ceil(1.1 * r * K) + 2; c.height = ay * 2;
+  const g = c.getContext('2d');
+  g.setTransform(K, 0, 0, K, ax, ay);
+  // t escolhido para a cauda ficar na fase pedida (o balanço é sin(t / 5))
+  drawWisp(0, 0, color, 0, false, scale, (phase / TAIL_PHASES) * Math.PI * 10, g);
+  sp = { c, ax: ax / K, ay: ay / K, w: c.width / K, h: c.height / K };
+  sprites.set(key, sp);
+  return sp;
+}
+// cor do fantasma: o arco-íris anda em 12 tons, para caber no cache
+function ghostColor(id, t) {
+  const s = skinById[id] || SKINS[0];
+  return s.color === 'rainbow' ? `hsl(${Math.round(((t * 3) % 360) / 30) * 30} 90% 65%)` : s.color;
+}
+function drawWispFast(x, y, color, vy, scale, t) {
+  const phase = Math.floor(((t / 5) / (Math.PI * 2)) * TAIL_PHASES) % TAIL_PHASES;
+  const sp = wispSprite(color, scale, phase);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.max(-0.35, Math.min(0.35, vy * 0.05)));
+  ctx.drawImage(sp.c, -sp.ax, -sp.ay, sp.w, sp.h);
   ctx.restore();
 }
 
@@ -1054,6 +1100,27 @@ document.addEventListener('click', (e) => {
 function paintMute() { $('muteBtn').classList.toggle('off', isMuted()); $('muteBtn').setAttribute('aria-label', isMuted() ? t('Ligar som') : t('Desligar som')); }
 $('muteBtn').onclick = (e) => { e.stopPropagation(); setMuted(!isMuted()); paintMute(); };
 paintMute();
+
+// em pé / deitado: troca só no menu (a câmera e os textos de controle acompanham)
+const HELP_V = '<b>Segure</b> para ir à direita, <b>solte</b> para ir à esquerda. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.';
+const HELP_H = '<b>Segure</b> para subir, <b>solte</b> para descer. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.';
+function paintOrient() {
+  $('orientBtn').classList.toggle('off', !VERT);
+  $('orientBtn').setAttribute('aria-label', VERT ? t('Jogar deitado') : t('Jogar em pé'));
+  $('helpCtl').innerHTML = t(VERT ? HELP_V : HELP_H);
+}
+$('orientBtn').onclick = (e) => {
+  e.stopPropagation();
+  if (state !== 'ready') return;
+  VERT = !VERT; UPX = VERT ? 1 : 0; UPY = VERT ? 0 : -1;
+  localStorage.setItem(ORIENT_KEY, VERT ? 'v' : 'h');
+  sprites.clear(); spriteK = 0; camYv = H / 2;   // os olhos do sprite mudam com o modo
+  resetAttract();
+  paintOrient();
+  toast(VERT ? t('Modo em pé') : t('Modo deitado'));
+  track('orientation', { mode: VERT ? 'vertical' : 'horizontal' });
+};
+paintOrient();
 
 $('playBtn').onclick = (e) => { e.stopPropagation(); sfx('play'); arm(); };
 $('againBtn').onclick = () => { input.down = false; sfx('play'); playAgain(); };

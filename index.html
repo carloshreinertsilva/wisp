@@ -84,6 +84,7 @@
   .iconbtn { pointer-events:auto; width:46px; height:46px; padding:0; flex:0 0 auto; border-radius:16px; display:grid; place-items:center; color:var(--fg);
     background:linear-gradient(180deg, #3b2a6e, #251847); border:3px solid var(--ink); box-shadow:inset 0 2px 0 rgba(255,255,255,.18), 0 4px 0 var(--ink); }
   .iconbtn .ico { width:22px; height:22px; }
+  .topbtns { display:flex; gap:8px; }
   .iconbtn .on-ico { display:block; } .iconbtn .off-ico { display:none; }
   .iconbtn.off .on-ico { display:none; } .iconbtn.off .off-ico { display:block; }
   .iconbtn:active { transform:translateY(3px); box-shadow:inset 0 2px 0 rgba(255,255,255,.18), 0 1px 0 var(--ink); }
@@ -212,6 +213,8 @@
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></symbol>
   <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
   <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
+  <symbol id="i-portrait" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></symbol>
+  <symbol id="i-landscape" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="2.5"/><path d="M18.5 10.5v3"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 1c.6 5.5 5.5 10.4 11 11-5.5.6-10.4 5.5-11 11-.6-5.5-5.5-10.4-11-11 5.5-.6 10.4-5.5 11-11z" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-ghost" viewBox="0 0 64 64"><path d="M32 5C18.7 5 10 14.8 10 27.5v26.3c0 2.2 2.6 3.3 4.2 1.9l4.3-3.8 4.7 4.2c1.1 1 2.7 1 3.8 0L32 52l5 4.1c1.1 1 2.7 1 3.8 0l4.7-4.2 4.3 3.8c1.6 1.4 4.2.3 4.2-1.9V27.5C54 14.8 45.3 5 32 5z"/></symbol>
   <symbol id="logo-ghost" viewBox="0 0 64 64"><use href="#i-ghost" fill="#fff" stroke="#140c26" stroke-width="5"/><circle cx="25" cy="28" r="4.4" fill="#140c26"/><circle cx="38.5" cy="28" r="4.4" fill="#140c26"/><ellipse cx="20" cy="38" rx="4" ry="2.4" fill="#ffb3d9" opacity=".8"/><ellipse cx="44" cy="38" rx="4" ry="2.4" fill="#ffb3d9" opacity=".8"/></symbol>
@@ -232,7 +235,7 @@
 <div id="start" class="screen">
   <div class="topbar">
     <div class="pill"><span class="dot"></span><span id="dayLabel" data-t>carregando…</span><span class="streak" id="streakPill" hidden><svg class="ico"><use href="#i-flame"/></svg><b id="streakNum">0</b></span></div>
-    <button class="iconbtn" id="muteBtn" aria-label="Desligar som" data-t-aria><svg class="ico on-ico"><use href="#i-sound"/></svg><svg class="ico off-ico"><use href="#i-mute"/></svg></button>
+    <div class="topbtns"><button class="iconbtn" id="orientBtn" aria-label="Jogar deitado"><svg class="ico on-ico"><use href="#i-portrait"/></svg><svg class="ico off-ico"><use href="#i-landscape"/></svg></button><button class="iconbtn" id="muteBtn" aria-label="Desligar som" data-t-aria><svg class="ico on-ico"><use href="#i-sound"/></svg><svg class="ico off-ico"><use href="#i-mute"/></svg></button></div>
   </div>
   <div class="title-mid">
     <div class="logo">
@@ -292,7 +295,7 @@
   <div class="card">
     <h2><svg class="ico" style="color:#8fb8ff"><use href="#i-help"/></svg><span data-t>Como jogar</span></h2>
     <ol class="help">
-      <li data-t><b>Segure</b> para ir à direita, <b>solte</b> para ir à esquerda. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.</li>
+      <li id="helpCtl" data-t><b>Segure</b> para ir à direita, <b>solte</b> para ir à esquerda. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.</li>
       <li data-t>Uma caverna nova todo dia à meia-noite (Brasília), <b>igual para todo mundo</b>. A cada 150 m ela muda de fase.</li>
       <li data-t>Os bonequinhos transparentes são <b>fantasmas</b> de quem já jogou hoje. Os ✕ marcam onde eles bateram.</li>
       <li data-t>O seu fantasma também aparece para os próximos jogadores. Capriche na skin!</li>
