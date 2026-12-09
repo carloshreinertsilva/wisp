@@ -9,6 +9,7 @@ android {
 
 dependencies {
     implementation project(':capacitor-community-admob')
+    implementation project(':capacitor-firebase-analytics')
     implementation project(':capacitor-app')
     implementation project(':capacitor-share')
     implementation project(':capacitor-splash-screen')

@@ -6,6 +6,8 @@ export const CONFIG = {
   ghostLimit: 300,          // quantos fantasmas aparecem por partida
   botFill: 150,             // com Supabase ligado: completa com bots até este número (bots nunca entram no ranking)
   shareUrl: 'https://wispgame.vercel.app', // link que vai no texto de compartilhar (o app não tem endereço próprio)
+  // Firebase Analytics (estatística do jogo). No app a configuração vem de google-services.json / GoogleService-Info.plist.
+  firebase: { measurementId: 'G-SQWRJS08BF' },
   adsDemo: false,           // true = telas simuladas de anúncio no site (só para testar o fluxo; no app entram os do AdMob)
   // AdMob (só no app). Com testing: true usa os blocos de teste do Google, mesmo com os ids abaixo preenchidos.
   admob: {

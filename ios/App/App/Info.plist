@@ -51,6 +51,8 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<!-- AdMob: id do APP de teste do Google; troque pelo do app quando criar no AdMob. -->
+	<key>GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_PERSONALIZATION_SIGNALS</key>
+	<false/>
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-2477171262502738~6121643371</string>
 	<key>SKAdNetworkItems</key>

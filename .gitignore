@@ -15,6 +15,7 @@ android/keystore.properties
 ios/App/build/
 ios/App/DerivedData/
 ios/App/Pods/
+ios/App/CapApp-SPM/symlinks/
 *.p8
 *.mobileprovision
 

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "279201790883",
+    "project_id": "wisp-6aaad",
+    "storage_bucket": "wisp-6aaad.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:279201790883:android:d093dc31d022863b27f816",
+        "android_client_info": {
+          "package_name": "br.dev.chstech.wisp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBFXMXylBxO7IJNX25gh8LhvYfqsTw98Oc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

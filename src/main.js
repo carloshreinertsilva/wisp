@@ -4,6 +4,7 @@ import {
 } from './sim.js';
 import * as net from './net.js';
 import * as ads from './ads.js';
+import { initAnalytics, track, screen } from './analytics.js';
 import { drawCave, drawObstacle, paletteAt, phaseIndex, phaseOf } from './art.js';
 import { sfx, unlock, isMuted, setMuted } from './sfx.js';
 import { t, tn, LANG, LANGS, setLang, translateDom, ordinal, flag, countryName, fmtDay } from './i18n.js';
@@ -63,7 +64,7 @@ const ctx = canvas.getContext('2d');
 const screens = {};
 for (const id of ['start', 'over', 'cont', 'ad', 'rank', 'stats', 'skinsScr', 'help']) screens[id] = $(id);
 let cur = null, prev = null;
-function show(name) { cur = name; for (const k in screens) screens[k].classList.toggle('on', k === name); }
+function show(name) { cur = name; for (const k in screens) screens[k].classList.toggle('on', k === name); if (name && name !== 'ad') screen(name); }
 // abre uma subtela lembrando de onde veio (menu ou fim de partida)
 function go(name) {
   prev = cur;
@@ -177,9 +178,11 @@ function renderSkins() {
     b.onclick = (e) => {
       e.stopPropagation();
       if (s.premium && !localStorage.getItem('fdd:owned:' + s.id)) {
+        track('skin_locked_tap', { skin: s.id });
         toast(t('{skin}: em breve na loja — seu fantasma vai brilhar para todo mundo ✨', { skin: t(s.name) }));
         return;
       }
+      if (s.id !== skin) track('skin_select', { skin: s.id });
       skin = s.id; localStorage.setItem('fdd:skin', skin); if (run) run.skin = skin; renderSkins();
     };
     box.appendChild(b);
@@ -212,6 +215,7 @@ function renderNickBox() {
     try {
       nick = await net.setNick(PID, inp.value);
       localStorage.setItem('fdd:nick', nick);
+      track('nick_set');
       renderNickBox.editing = false;
       toast(t('Pronto, {nick}! 🏆', { nick }));
       renderNickBox(); loadRank();
@@ -329,6 +333,7 @@ function renderStats() {
 function arm() {
   if (state !== 'ready') return;
   sessionPlays++;
+  track('run_start', { cave: DAY_NUM, attempt: store.plays + 1, session_play: sessionPlays });
   show(null);
   input.down = false;
   state = 'armed';
@@ -348,6 +353,7 @@ async function maybeInterstitial(rewardedThisRun) {
   if (!ads.interstitialsOn() || rewardedThisRun) return;
   if (store.plays < 3 || adLog.n >= 10 || adLog.since < 2 || Date.now() - adLog.last < 60000) return;
   adLog.n++; noteAdShown();
+  track('interstitial_show', { attempt: store.plays, today_n: adLog.n });
   state = 'ad'; show(null);
   try { await ads.showInterstitial(fakeAd); } catch (e) { console.warn("intersticial falhou", e); }
 }
@@ -374,6 +380,7 @@ function onDeath() {
   run.distance = meters(player.x);
   // o ranking vale a distância total, com os revives
   run.score = run.distance;
+  track('crash', { cave: DAY_NUM, distance: run.distance, phase: phaseIndex(player.x) + 1, revives: run.revives.length, attempt: store.plays + 1 });
   setTimeout(afterDeath, 650);
 }
 
@@ -397,12 +404,13 @@ function offerRevive() {
   bar.classList.remove('run'); void bar.offsetWidth;
   bar.style.setProperty('--t', OFFER_SECS + 's'); bar.classList.add('run');
   show('cont');
+  track('revive_offer', { distance: run.distance, revives_left: left });
   offerTick = setInterval(() => sfx('tick', 40), 1000);
-  offerTimer = setTimeout(declineRevive, OFFER_SECS * 1000);
+  offerTimer = setTimeout(() => declineRevive('timeout'), OFFER_SECS * 1000);
 }
-function declineRevive() {
+function declineRevive(how = 'button') {
   stopOffer();
-  if (state === 'dead' && cur === 'cont') showOver();
+  if (state === 'dead' && cur === 'cont') { track('revive_decline', { how, distance: run.distance }); showOver(); }
 }
 
 // ---------- posição no dia ----------
@@ -510,6 +518,7 @@ function finalizeRun() {
   if (run.finalized) return run.submitP || Promise.resolve();
   run.finalized = true;
   store.plays++;
+  track('run_end', { cave: DAY_NUM, distance: run.distance, revives: run.revives.length, attempt: store.plays, record: run.distance > store.best ? 1 : 0, skin: run.skin });
   store.best = Math.max(store.best, run.distance);
   const rec = { inputs: run.inputs, revives: run.revives, death_frame: run.death_frame, distance: run.distance, skin: run.skin };
   store.runs.push(rec);
@@ -537,10 +546,12 @@ async function revive() {
   stopOffer();
   if (state !== 'dead') return;
   if (!canRevive()) { showOver(); return; }
+  const from = cur === 'cont' ? 'offer' : 'result';
   state = 'ad'; show(null);
   let earned = false;
   try { earned = await ads.showRewarded(fakeAd); } catch (e) { console.warn("vídeo falhou", e); }
   noteAdShown();
+  track('revive_ad', { earned, from, distance: run.distance, n: run.revives.length + 1 });
   if (!earned) {
     // fechou o vídeo antes do fim (ou ele não abriu): volta ao fim de partida, sem reviver
     state = 'dead';
@@ -578,6 +589,7 @@ function share() {
   lines.push(url);
   const text = lines.join('\n');
   const NativeShare = ads.native && window.Capacitor.Plugins.Share;
+  track('share', { distance: L.d, method: NativeShare ? 'native' : navigator.share ? 'web' : 'clipboard' });
   if (NativeShare) NativeShare.share({ text }).catch(() => {});
   else if (navigator.share) navigator.share({ text }).catch(() => {});
   else navigator.clipboard?.writeText(text).then(() => toast(t('Copiado! Cole no WhatsApp 📋')), () => toast(text));
@@ -990,7 +1002,7 @@ function renderLangs() {
 renderLangs();
 $('reviveBtn').onclick = revive;
 $('contBtn').onclick = revive;
-$('contNo').onclick = declineRevive;
+$('contNo').onclick = () => declineRevive('button');
 $('menuBtn').onclick = toMenu;
 document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); go(b.dataset.go); }; });
 document.querySelectorAll('[data-back]').forEach((b) => { b.onclick = back; });
@@ -1004,6 +1016,7 @@ document.querySelectorAll('.tab[data-scope]').forEach((t) => {
 
 renderSkins();
 requestAnimationFrame(loop);
+initAnalytics({ lang: LANG, streak: streakInfo().current });
 load();
 
 // ---------- app (Android/iOS) ----------
@@ -1017,7 +1030,7 @@ if (CapApp) {
   CapApp.addListener('backButton', () => {
     if (['rank', 'stats', 'skinsScr', 'help'].includes(cur)) back();
     else if (cur === 'over') toMenu();
-    else if (cur === 'cont') declineRevive();
+    else if (cur === 'cont') declineRevive('back');
     else if (cur === 'start') CapApp.exitApp();
   });
 }

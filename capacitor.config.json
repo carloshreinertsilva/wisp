@@ -16,5 +16,16 @@
       "backgroundColor": "#120d1f",
       "showSpinner": false
     }
+  },
+  "experimental": {
+    "ios": {
+      "spm": {
+        "packageOptions": {
+          "@capacitor-firebase/analytics": {
+            "symlink": true
+          }
+        }
+      }
+    }
   }
 }
