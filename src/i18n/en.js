@@ -67,7 +67,7 @@ export const en = {
 
   // ajuda
   "Como jogar": "How to play",
-  "<b>Segure</b> para subir, <b>solte</b> para descer. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.": "<b>Hold</b> to go up, <b>let go</b> to go down. You're the little ghost with the white outline and the <b>YOU</b> tag.",
+  "<b>Segure</b> para ir à direita, <b>solte</b> para ir à esquerda. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.": "<b>Hold</b> to go right, <b>let go</b> to go left. You're the little ghost with the white outline and the <b>YOU</b> tag.",
   "Uma caverna nova todo dia à meia-noite (Brasília), <b>igual para todo mundo</b>. A cada 150 m ela muda de fase.": "A new cave every day at midnight (Brasília time), <b>the same for everyone</b>. Every 150 m it changes stage.",
   "Os bonequinhos transparentes são <b>fantasmas</b> de quem já jogou hoje. Os ✕ marcam onde eles bateram.": "The see-through ones are <b>ghosts</b> of people who already played today. The ✕ marks show where they crashed.",
   "O seu fantasma também aparece para os próximos jogadores. Capriche na skin!": "Your ghost also shows up for the next players. Pick a great skin!",
@@ -76,6 +76,7 @@ export const en = {
 
   // partida
   "Segure para voar": "Hold to fly",
+  "Segure para ir à direita": "Hold to go right",
   "VOCÊ": "YOU",
   "{n} fantasmas no ar": "{n} ghosts in the air",
   "Passou {b} de {n} jogadores": "Passed {b} of {n} players",

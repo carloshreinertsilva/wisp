@@ -16,6 +16,17 @@ const TZ = 'America/Sao_Paulo';
 const LAUNCH = '2026-12-06';
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
+// Tela em pé: o jogador sobe pela caverna e "segurar" leva para a direita.
+// Só a câmera gira; a simulação é a mesma, então os fantasmas e o ranking continuam valendo.
+// ?horizontal volta ao modo antigo, só para comparar.
+const VERT = !params.has('horizontal');
+// direção "para cima" na tela, em coordenadas do mundo (para almas, confete e gravidade das partículas)
+const UPX = VERT ? 1 : 0, UPY = VERT ? 0 : -1;
+// desempenho: quantos fantasmas são desenhados (todos continuam simulados e contados)
+const DRAW_GHOSTS = 40, MENU_GHOSTS = 30, MAX_PARTICLES = 350;
+// os fantasmas largam um pouco depois do jogador: passam pelos mesmos pontos ~0,3 s atrás,
+// então nunca ficam lado a lado com ele (e continuam batendo exatamente nos obstáculos)
+const GHOST_LAG = 18;
 if (params.has('anuncios')) CONFIG.adsDemo = true;
 function todayKey() {
   if (/^\d{4}-\d{2}-\d{2}$/.test(params.get('dia') || '')) return params.get('dia');
@@ -91,26 +102,28 @@ function newRun() {
   run = { inputs: [], revives: [], death_frame: 0, distance: 0, skin, finalized: false };
   const own = store.runs.slice(-5).map((r) => ({ ...r, own: true }));
   const list = pool.slice(0, CONFIG.ghostLimit).concat(own);
-  ghosts = list.map((rec) => { const g = new Ghost(cave, rec); g.own = !!rec.own; return g; });
+  // todos são simulados (contagem e estatística), mas só uma amostra é desenhada: as suas sempre aparecem
+  ghosts = list.map((rec, i) => { const g = new Ghost(cave, rec); g.own = !!rec.own; g.show = g.own || i < DRAW_GHOSTS; return g; });
   particles = []; deathMarks = []; shake = 0; trail = []; resetFx();
 }
 
 // ---------- vitrine do menu: os fantasmas de hoje voando no fundo ----------
 let attract = null;
 function resetAttract() {
-  const recs = pool.slice(0, 80);
-  attract = { ghosts: recs.map((rec) => new Ghost(cave, rec)), camX: START_X, marks: [], wait: 0 };
+  const recs = pool.slice(0, MENU_GHOSTS);
+  attract = { ghosts: recs.map((rec) => new Ghost(cave, rec)), camX: START_X, camY: H / 2, marks: [], wait: 0 };
 }
 function stepAttract() {
   if (!attract) return;
-  let lead = -1;
+  let lead = -1, leadY = H / 2;
   for (const g of attract.ghosts) {
     if (g.step()) { burst(g.r.x, g.r.y, skinColor(g.rec.skin, frameT), 6, 2.2, 0.3); attract.marks.push({ x: g.r.x, y: g.r.y }); }
-    if (!g.dead && !g.gone) lead = Math.max(lead, g.r.x);
+    if (!g.dead && !g.gone && g.r.x > lead) { lead = g.r.x; leadY = g.r.y; }
   }
   if (lead < 0) { if (++attract.wait > 90) resetAttract(); return; }
   // a câmera segue o grupo da frente sem dar trancos
   attract.camX += (lead - 60 - attract.camX) * 0.05;
+  attract.camY += (leadY - attract.camY) * 0.03;
 }
 
 // ---------- carregamento ----------
@@ -373,7 +386,7 @@ function onDeath() {
   burst(player.x, player.y, col, 36, 5.5);
   burst(player.x, player.y, '#ffffff', 14, 3.5, 0.9);
   particles.push({ kind: 'ring', x: player.x, y: player.y, r: R, life: 28, max: 28, color: col, alpha: 1, vx: 0, vy: 0 });
-  particles.push({ kind: 'soul', x: player.x, y: player.y, vx: 0.3, vy: -1.1, life: 90, color: col, alpha: 0.8 });
+  particles.push({ kind: 'soul', x: player.x, y: player.y, vx: 0.3 + UPX * 1.1, vy: UPY * 1.1, life: 90, color: col, alpha: 0.8 });
   sfx('crash');
   if (navigator.vibrate) navigator.vibrate(60);
   run.death_frame = player.f;
@@ -622,11 +635,13 @@ function tick() {
   trail.push({ x: player.x, y: player.y }); if (trail.length > 16) trail.shift();
   if (frameT % 3 === 0) spark(player.x - R, player.y + (Math.random() - 0.5) * R, skinColor(skin, frameT));
   for (const g of ghosts) {
+    if (player.f <= GHOST_LAG) break;
     if (g.step()) {
-      burst(g.r.x, g.r.y, skinColor(g.rec.skin, frameT), 7, 2.5, 0.35);
-      particles.push({ kind: 'soul', x: g.r.x, y: g.r.y, vx: 0.4, vy: -0.9, life: 70, color: skinColor(g.rec.skin, frameT), alpha: 0.5 });
-      deathMarks.push({ x: g.r.x, y: g.r.y });
       ghostDeaths++;
+      if (!g.show) continue;   // fantasma não desenhado: conta, mas não solta efeito
+      burst(g.r.x, g.r.y, skinColor(g.rec.skin, frameT), 7, 2.5, 0.35);
+      particles.push({ kind: 'soul', x: g.r.x, y: g.r.y, vx: 0.4 + UPX * 0.9, vy: UPY * 0.9, life: 70, color: skinColor(g.rec.skin, frameT), alpha: 0.5 });
+      deathMarks.push({ x: g.r.x, y: g.r.y });
       sfx('ghost', 70);
     }
   }
@@ -656,6 +671,7 @@ function tick() {
 }
 
 function burst(x, y, color, n, sp, alpha = 1) {
+  n = Math.min(n, MAX_PARTICLES - particles.length);   // teto: muitas mortes juntas não derrubam o FPS
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, v = sp * (0.3 + Math.random());
     particles.push({ x, y, vx: Math.cos(a) * v + 2, vy: Math.sin(a) * v, life: 40 + Math.random() * 25, color, alpha, size: 2 + Math.random() * 3 });
@@ -667,7 +683,7 @@ function spark(x, y, color) {
 function confetti(x, y) {
   const cols = ['#ffd34d', '#ff4fd8', '#5cf0a8', '#6fd3ff', '#ff7a3d', '#ffffff'];
   for (let i = 0; i < 60; i++) {
-    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4, v = 3 + Math.random() * 5;
+    const a = Math.atan2(UPY, UPX) + (Math.random() - 0.5) * 2.4, v = 3 + Math.random() * 5;
     particles.push({ kind: 'confetti', x, y, vx: Math.cos(a) * v + 3, vy: Math.sin(a) * v, life: 80 + Math.random() * 40, color: cols[i % cols.length], alpha: 1, size: 3 + Math.random() * 3, rot: Math.random() * 6 });
   }
 }
@@ -675,17 +691,32 @@ function confetti(x, y) {
 // ---------- desenho ----------
 let dpr = 1, cw = 0, ch = 0;
 function resize() {
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  // no app Android a resolução fica em 1,5x: quase não se nota e alivia bastante a placa de vídeo
+  dpr = Math.min(window.devicePixelRatio || 1, ads.native && window.Capacitor.getPlatform() === 'android' ? 1.5 : 2);
   cw = window.innerWidth; ch = window.innerHeight;
   canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
 }
 window.addEventListener('resize', resize); resize();
 
 function view() {
+  if (VERT) {
+    // em pé: a largura da tela mostra ~460 do mundo (que tem 600) e a câmera acompanha para os lados.
+    // Em tela larga (computador), o limite pela altura deixa a caverna inteira no meio, com rocha dos lados.
+    const s = Math.min(cw / 460, ch / 860);
+    return { s, vw: ch / s, offY: 0 };
+  }
   const MIN_W = 380;
   let s = ch / H;
   if (cw / s < MIN_W) s = cw / MIN_W;
   return { s, vw: cw / s, offY: (ch - H * s) / 2 };
+}
+
+// câmera do quadro atual: mundo -> tela (usada para textos e etiquetas que ficam sempre de pé)
+const cam = { s: 1, camX: 0, camY: H / 2, offY: 0, sx: 0, sy: 0 };
+let camYv = H / 2;   // posição lateral suavizada da câmera no modo em pé
+function toScreen(x, y) {
+  if (VERT) return [cw / 2 - (y - cam.camY) * cam.s + cam.sx, ch - (x - cam.camX) * cam.s + cam.sy];
+  return [(x - cam.camX) * cam.s + cam.sx, y * cam.s + cam.offY + cam.sy];
 }
 
 const DISPLAY = '"Lilita One", ui-rounded, system-ui, sans-serif';
@@ -697,28 +728,46 @@ function render() {
   const gl = showcase ? attract.ghosts : ghosts;
   const marks = showcase ? attract.marks : deathMarks;
   // largada: os fantasmas aparecem aos poucos, depois que o jogador já se achou
-  const gFade = showcase ? 1 : Math.max(0, Math.min(1, (player.f - 25) / 50));
+  const gFade = showcase ? 1 : Math.max(0, Math.min(1, (player.f - GHOST_LAG - 10) / 40));
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0;
   if (shake) shake *= 0.88; if (shake < 0.5) shake = 0;
-  // no menu o enxame passa rente à esquerda, longe da logo e do botão
-  const lead = showcase ? vw * 0.1 : Math.min(vw * 0.3, 90 + vw * 0.08);
-  const camX = (DEBUG && window.__camX != null ? window.__camX : showcase ? attract.camX : player.x) - lead;
-  ctx.fillStyle = paletteAt(camX + vw / 2).rock; ctx.fillRect(0, 0, cw, ch);
-  ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (sx - camX * s), dpr * (offY + sy));
-  const topY = -offY / s - 20, botY = H + offY / s + 20;
+  const focusX = DEBUG && window.__camX != null ? window.__camX : showcase ? attract.camX : player.x;
+  let camX, topY, botY;
+  if (VERT) {
+    // sobe pela tela: o jogador fica a ~30% do rodapé e o resto da tela, acima dele, é o que vem pela frente.
+    // camX é o ponto do mundo na borda de baixo da tela. No menu o enxame passa entre a logo e o texto.
+    const below = showcase ? 0.5 : 0.3;
+    camX = focusX - (ch * below) / s;
+    const half = cw / 2 / s;
+    const want = half >= H / 2 ? H / 2 : Math.max(half - 30, Math.min(H - half + 30, showcase ? attract.camY : player.y));
+    camYv += (want - camYv) * (state === 'ready' || state === 'armed' ? 1 : 0.08);
+    topY = camYv - half - 40; botY = camYv + half + 40;
+    Object.assign(cam, { s, camX, camY: camYv, offY: 0, sx, sy });
+    ctx.fillStyle = paletteAt(camX + vw / 2).rock; ctx.fillRect(0, 0, cw, ch);
+    // o avanço (x) sobe pela tela; segurar (y menor) vai para a direita
+    ctx.setTransform(0, -dpr * s, -dpr * s, 0, dpr * (cw / 2 + camYv * s + sx), dpr * (ch + camX * s + sy));
+  } else {
+    // no menu o enxame passa rente à esquerda, longe da logo e do botão
+    const lead = showcase ? vw * 0.1 : Math.min(vw * 0.3, 90 + vw * 0.08);
+    camX = focusX - lead;
+    Object.assign(cam, { s, camX, camY: H / 2, offY, sx, sy });
+    ctx.fillStyle = paletteAt(camX + vw / 2).rock; ctx.fillRect(0, 0, cw, ch);
+    ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (sx - camX * s), dpr * (offY + sy));
+    topY = -offY / s - 20; botY = H + offY / s + 20;
+  }
 
   drawCave(ctx, cave, camX, vw, topY, botY, frameT);
 
-  // marcas de distância
-  ctx.font = `16px ${DISPLAY}`; ctx.textAlign = 'center';
+  // marcas de distância (o número é escrito depois, de pé, em coordenadas de tela)
+  const labels = [];
   const m0 = Math.max(100, Math.ceil(meters(camX) / 100) * 100);
   for (let m = m0; START_X + m * 20 < camX + vw; m += 100) {
     const x = START_X + m * 20;
     ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.lineWidth = 2; ctx.setLineDash([2, 10]); ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(x, cave.topAt(x)); ctx.lineTo(x, cave.botAt(x)); ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'butt';
-    ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillText(`${m} m`, x, cave.botAt(x) - 12);
+    labels.push({ m, x });
   }
 
   // obstáculos
@@ -738,7 +787,8 @@ function render() {
   // fantasmas vivos: menores, sem contorno e translúcidos, para o jogador se destacar
   if (gFade > 0) {
     for (const g of gl) {
-      if (g.dead || g.gone) continue;
+      if (g.dead || g.gone || (!showcase && !g.show)) continue;
+      if (g.r.x < camX - 40 || g.r.x > camX + vw + 40) continue;
       ctx.globalAlpha = (showcase ? 0.55 : g.own ? 0.42 : 0.22) * gFade;
       drawWisp(g.r.x, g.r.y, skinColor(g.rec.skin, frameT), g.r.vy, false, 0.82, g.r.f);
       if (g.own) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(g.r.x, g.r.y, R + 2, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
@@ -760,7 +810,6 @@ function render() {
     ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(player.x, player.y, R * 3.4, 0, 7); ctx.fill();
     const blink = player.inv > 0 && Math.floor(frameT / 4) % 2;
     if (!blink) drawWisp(player.x, player.y, col, player.vy, true, 1, frameT);
-    drawYou(s);
   }
 
   // partículas
@@ -769,7 +818,8 @@ function render() {
     if (a <= 0) continue;
     ctx.globalAlpha = a; ctx.fillStyle = p.color;
     if (p.kind === 'soul') {
-      drawWisp(p.x + Math.sin(p.life / 8) * 3, p.y, p.color, -2, false, 0.6, p.life);
+      const sw = Math.sin(p.life / 8) * 3;
+      drawWisp(p.x + (VERT ? 0 : sw), p.y + (VERT ? sw : 0), p.color, VERT ? 0 : -2, false, 0.6, p.life);
     } else if (p.kind === 'ring') {
       ctx.strokeStyle = p.color; ctx.lineWidth = 3 * (p.life / p.max);
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.stroke();
@@ -783,6 +833,14 @@ function render() {
 
   // ---------- tela ----------
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // números das marcas de distância, sempre de pé
+  ctx.font = `16px ${DISPLAY}`; ctx.fillStyle = 'rgba(255,255,255,.4)';
+  ctx.textAlign = VERT ? 'left' : 'center';
+  for (const L of labels) {
+    const [lx, ly] = toScreen(L.x, cave.botAt(L.x) - 12);
+    ctx.fillText(`${L.m} m`, lx, VERT ? ly - 6 : ly);
+  }
+  if (!showcase && !run.crashed) drawYou(s);
   // vinheta
   const vg = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.35, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.45)');
@@ -808,7 +866,7 @@ function render() {
   if (state === 'armed') {
     ctx.textAlign = 'center';
     ctx.globalAlpha = 0.65 + 0.35 * Math.abs(Math.sin(frameT / 20));
-    hudText(t('Segure para voar'), cw / 2, ch / 2 + 86, 26);
+    hudText(VERT ? t('Segure para ir à direita') : t('Segure para voar'), cw / 2, VERT ? ch * 0.7 + 80 : ch / 2 + 86, 26);
     ctx.globalAlpha = 1;
   }
   if (state === 'countdown') {
@@ -845,7 +903,7 @@ function drawBanners(top) {
       ctx.strokeStyle = '#1a1230'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
       ctx.strokeText(b.text, 0, 0); ctx.fillText(b.text, 0, 0);
     } else {
-      ctx.translate(cw / 2, ch * 0.3); ctx.scale(pop, pop);
+      ctx.translate(cw / 2, VERT ? ch * 0.42 : ch * 0.3); ctx.scale(pop, pop);
       const col = b.kind === 'record' ? '#ffd34d' : '#fff';
       ctx.font = `44px ${DISPLAY}`; ctx.lineJoin = 'round';
       ctx.fillStyle = b.kind === 'record' ? '#d9a514' : '#4f37c4'; ctx.fillText(b.text, 0, 4);
@@ -865,9 +923,11 @@ function drawYou(s) {
   if (state === 'playing' || state === 'dead') a = Math.max(0, Math.min(1, (hold - player.f) / 30));
   else if (state !== 'armed') a = 0;
   if (a <= 0) return;
-  const k = 1 / s; // tamanho fixo na tela, independente do zoom do mundo
-  const bob = Math.sin(frameT / 9) * 3 * k;
-  const x = player.x, y = player.y - R - 16 * k + bob;
+  // desenhado em coordenadas de tela (já de pé), logo acima do jogador
+  const k = 1;
+  const bob = Math.sin(frameT / 9) * 3;
+  const [x, py] = toScreen(player.x, player.y);
+  const y = py - R * s - 16 + bob;
   ctx.save();
   ctx.globalAlpha = a;
   ctx.font = `${14 * k}px ${DISPLAY}`; ctx.textAlign = 'center';
@@ -882,7 +942,7 @@ function drawYou(s) {
     // anel pulsando enquanto espera o primeiro toque
     const p = (frameT % 60) / 60;
     ctx.globalAlpha = a * (1 - p); ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 2.5 * k;
-    ctx.beginPath(); ctx.arc(x, player.y, R + 4 + p * 24, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, py, (R + 4 + p * 24) * s, 0, 7); ctx.stroke();
   }
   ctx.restore();
 }
@@ -915,9 +975,16 @@ function drawWisp(x, y, color, vy, isPlayer, scale = 1, t = 0) {
   // olhos
   const closed = isPlayer && (t % 190) < 7;
   ctx.fillStyle = '#1a1230';
-  const ey = -2 * scale;
-  if (closed) { ctx.fillRect(1.5 * scale, ey, 3.2 * scale, 1.4 * scale); ctx.fillRect(6.5 * scale, ey, 3.2 * scale, 1.4 * scale); }
-  else { ctx.beginPath(); ctx.arc(3 * scale, ey, 2.4 * scale, 0, 7); ctx.arc(8 * scale, ey, 2.4 * scale, 0, 7); ctx.fill(); }
+  if (VERT) {
+    // em pé o mundo está girado: os olhos ficam lado a lado na tela, olhando para cima (para onde ele vai)
+    const ex = 4.5 * scale, ey = 2.8 * scale;
+    if (closed) { ctx.fillRect(ex - 0.7 * scale, -ey - 1.6 * scale, 1.4 * scale, 3.2 * scale); ctx.fillRect(ex - 0.7 * scale, ey - 1.6 * scale, 1.4 * scale, 3.2 * scale); }
+    else { ctx.beginPath(); ctx.arc(ex, -ey, 2.4 * scale, 0, 7); ctx.arc(ex, ey, 2.4 * scale, 0, 7); ctx.fill(); }
+  } else {
+    const ey = -2 * scale;
+    if (closed) { ctx.fillRect(1.5 * scale, ey, 3.2 * scale, 1.4 * scale); ctx.fillRect(6.5 * scale, ey, 3.2 * scale, 1.4 * scale); }
+    else { ctx.beginPath(); ctx.arc(3 * scale, ey, 2.4 * scale, 0, 7); ctx.arc(8 * scale, ey, 2.4 * scale, 0, 7); ctx.fill(); }
+  }
   ctx.restore();
 }
 
@@ -927,7 +994,7 @@ const STEP = 1000 / FPS;
 function loop(now) {
   const dt = Math.min(100, now - last); last = now;
   frameT++;
-  if (state === 'playing') {
+  if (DEBUG && window.__paused) { acc = 0; } else if (state === 'playing') {
     acc += dt;
     while (acc >= STEP) { tick(); acc -= STEP; if (state !== 'playing') { acc = 0; break; } }
   } else if (state === 'countdown') {
@@ -941,10 +1008,11 @@ function loop(now) {
   }
   for (const p of particles) {
     p.x += p.vx; p.y += p.vy; p.life--;
-    if (p.kind === 'soul') { p.vy *= 0.99; }
+    // gravidade das partículas aponta para baixo NA TELA (no modo em pé, isso é +x no mundo)
+    if (p.kind === 'soul') { if (VERT) p.vx *= 0.99; else p.vy *= 0.99; }
     else if (p.kind === 'ring') { p.r += (p.max - p.life) * 0.12 + 1.5; }
-    else if (p.kind === 'confetti') { p.vy += 0.15; p.vx *= 0.98; p.rot += 0.2; }
-    else if (!p.nograv) p.vy += 0.12;
+    else if (p.kind === 'confetti') { p.vx -= UPX * 0.15; p.vy -= UPY * 0.15; if (VERT) p.vy *= 0.98; else p.vx *= 0.98; p.rot += 0.2; }
+    else if (!p.nograv) { p.vx -= UPX * 0.12; p.vy -= UPY * 0.12; }
   }
   particles = particles.filter((p) => p.life > 0);
   if (particles.length > 700) particles.splice(0, particles.length - 700);
@@ -1036,4 +1104,6 @@ if (CapApp) {
 }
 
 // depuração: ?debug expõe o estado para testes automáticos
-if (params.has('debug')) window.__fdd = { cave, input, get player() { return player; }, get run() { return run; }, get state() { return state; }, get ghosts() { return ghosts; }, get curve() { return curve; }, set curve(v) { curve = v; }, standingAt, streakInfo, get live() { return live; }, get attract() { return attract; } };
+if (params.has('debug')) window.__fdd = { cave, input, get player() { return player; }, get run() { return run; }, get state() { return state; }, get ghosts() { return ghosts; }, get curve() { return curve; }, set curve(v) { curve = v; }, standingAt, streakInfo, get live() { return live; }, get attract() { return attract; },
+  // avança n quadros de jogo na hora (testes com a aba em segundo plano)
+  advance(n, pilot) { for (let i = 0; i < n && state === 'playing'; i++) { if (pilot) pilot(player, input); tick(); frameT++; } render(); } };

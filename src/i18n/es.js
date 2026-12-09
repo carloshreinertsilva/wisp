@@ -68,7 +68,7 @@ export const es = {
 
   // ajuda
   "Como jogar": "Cómo jugar",
-  "<b>Segure</b> para subir, <b>solte</b> para descer. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.": "<b>Mantén</b> para subir, <b>suelta</b> para bajar. Eres el fantasmita con borde blanco y la etiqueta <b>TÚ</b>.",
+  "<b>Segure</b> para ir à direita, <b>solte</b> para ir à esquerda. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.": "<b>Mantén</b> para ir a la derecha, <b>suelta</b> para ir a la izquierda. Eres el fantasmita con borde blanco y la etiqueta <b>TÚ</b>.",
   "Uma caverna nova todo dia à meia-noite (Brasília), <b>igual para todo mundo</b>. A cada 150 m ela muda de fase.": "Una cueva nueva cada día a la medianoche (hora de Brasilia), <b>igual para todos</b>. Cada 150 m cambia de fase.",
   "Os bonequinhos transparentes são <b>fantasmas</b> de quem já jogou hoje. Os ✕ marcam onde eles bateram.": "Los transparentes son <b>fantasmas</b> de quienes ya jugaron hoy. Las ✕ marcan dónde chocaron.",
   "O seu fantasma também aparece para os próximos jogadores. Capriche na skin!": "Tu fantasma también aparece para los próximos jugadores. ¡Elige una buena skin!",
@@ -77,6 +77,7 @@ export const es = {
 
   // partida
   "Segure para voar": "Mantén para volar",
+  "Segure para ir à direita": "Mantén para ir a la derecha",
   "VOCÊ": "TÚ",
   "{n} fantasmas no ar": "{n} fantasmas en el aire",
   "Passou {b} de {n} jogadores": "Superaste a {b} de {n} jugadores",
