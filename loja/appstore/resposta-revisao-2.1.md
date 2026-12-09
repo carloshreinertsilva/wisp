@@ -8,7 +8,7 @@ e (b) no campo "Notes" de "App Review Information" (sem o vídeo).
 Hello, and thank you for reviewing Wisp!
 
 **1. Screen recording**
-Attached: a recording made on a physical iPhone running the latest iOS. It starts from launching the app and shows the typical flow: playing the daily cave, crashing, the optional revive offer, the result screen, choosing a nickname and viewing the ranking, skins, statistics and help.
+Attached: a recording made on a physical iPhone running the latest iOS. It starts from launching the app and shows the typical flow: playing the daily cave, crashing, the result screen, choosing a nickname and viewing the ranking, skins, statistics and help.
 Wisp! has no account registration, no login, and no paid content. The only text players enter is an optional nickname for the ranking (see item 3).
 
 **2. Purpose and target audience**
@@ -17,7 +17,7 @@ Wisp! is a casual one-touch arcade game for a general audience (rated 4+). Every
 **3. How to use the app's features**
 No setup, login or sample files are required. Open the app and tap "PLAY".
 - **Play:** hold anywhere on the screen to rise, release to fall. Avoid the cave walls.
-- **Revive (optional):** after a crash, the player may watch a rewarded video ad to continue (up to 3 times per run). This is always optional: tap "No, see result" or wait for the timer.
+- **Revive (optional):** after a crash, the player may watch a rewarded video ad to continue (up to 3 times per run). This is always optional: tap "No, see result" or wait for the timer. The offer only appears when a video ad is available. Because the app is not yet published, AdMob is not yet serving ads to it, so the offer may not appear during review or in our recording. In that case the run simply ends and goes to the result screen, and the game works normally without ads.
 - **Ranking:** from the menu, tap "Ranking". To appear in it, the player may choose a nickname (up to 16 characters). Nicknames are checked by a server-side filter for offensive words in Portuguese, English and Spanish, and nicknames that fail it are rejected and never shown. Players are identified only by a random anonymous ID created on the device; no personal data is collected. Any nickname reported to contato@chstech.dev.br is removed.
 - **Skins:** change the ghost's color. Four skins are free. Two are shown as "coming soon" and cannot be bought or unlocked in this version.
 - **Statistics and help:** available from the menu.
