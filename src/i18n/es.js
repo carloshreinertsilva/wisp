@@ -77,6 +77,15 @@ export const es = {
 
   // partida
   "Segure para voar": "Mantén para volar",
+  "Seu recorde hoje: {p} pts": "Tu récord de hoy: {p} pts",
+  "Recorde de hoje: {p} pts": "Récord de hoy: {p} pts",
+  "Revives restantes: {l} de {n}": "Te quedan {l} de {n} para revivir",
+  "▶ Reviver (vídeo) · restam {l}": "▶ Revivir (video) · quedan {l}",
+  "Fiz {p} pontos ({d} m + {x} XP)": "Hice {p} puntos ({d} m + {x} XP)",
+  "moedas · total {n}": "monedas · total {n}",
+  "Moedas dobradas! +{n}": "¡Monedas duplicadas! +{n}",
+  "▶ Dobrar moedas (vídeo)": "▶ Duplicar monedas (video)",
+  "Pegue os <b>cristais</b> (cada um vale +10 XP no ranking) e as <b>moedas</b> (para a loja). Seus pontos são os metros + o XP.": "Agarra los <b>cristales</b> (cada uno vale +10 XP en el ranking) y las <b>monedas</b> (para la tienda). Tus puntos son los metros + el XP.",
   "Segure para ir à direita": "Mantén para ir a la derecha",
   "Jogar deitado": "Jugar en horizontal",
   "Jogar em pé": "Jugar en vertical",

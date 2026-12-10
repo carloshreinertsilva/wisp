@@ -76,6 +76,15 @@ export const en = {
 
   // partida
   "Segure para voar": "Hold to fly",
+  "Seu recorde hoje: {p} pts": "Your best today: {p} pts",
+  "Recorde de hoje: {p} pts": "Today's best: {p} pts",
+  "Revives restantes: {l} de {n}": "Revives left: {l} of {n}",
+  "▶ Reviver (vídeo) · restam {l}": "▶ Revive (video) · {l} left",
+  "Fiz {p} pontos ({d} m + {x} XP)": "I scored {p} points ({d} m + {x} XP)",
+  "moedas · total {n}": "coins · total {n}",
+  "Moedas dobradas! +{n}": "Coins doubled! +{n}",
+  "▶ Dobrar moedas (vídeo)": "▶ Double coins (video)",
+  "Pegue os <b>cristais</b> (cada um vale +10 XP no ranking) e as <b>moedas</b> (para a loja). Seus pontos são os metros + o XP.": "Grab the <b>crystals</b> (each is +10 XP in the ranking) and the <b>coins</b> (for the shop). Your score is meters + XP.",
   "Segure para ir à direita": "Hold to go right",
   "Jogar deitado": "Play sideways",
   "Jogar em pé": "Play upright",

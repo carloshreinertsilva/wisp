@@ -211,3 +211,55 @@ export function makeBot(cave, seed, maxF = FPS * 150) {
     skin: BOT_SKINS[Math.floor(rng() * BOT_SKINS.length)], survived: !died, bot: true,
   };
 }
+
+// ---------- coletáveis ----------
+// Moedas (para a loja) e cristais de XP (somam pontos no ranking). As posições vêm de um sorteio
+// próprio do dia, separado do da caverna: a caverna, os fantasmas e o ranking antigo não mudam.
+export const ITEM_XP = 10;
+export const ITEM_R = 10;          // raio de coleta somado ao do jogador
+export class Items {
+  constructor(cave, dayKey) {
+    this.cave = cave;
+    this.rng = mulberry32(hashStr(`wisp-itens:v1:${dayKey}`));
+    this.list = [];                // {x, y, kind: 'coin' | 'xp'} em ordem de x
+    this.nextX = 900;
+  }
+  // faixa livre na altura x (paredes e pontas de estalactite)
+  free(x) {
+    const cv = this.cave;
+    let t = cv.topAt(x), b = cv.botAt(x);
+    for (let k = cv.firstObsFrom(x - 60); k < cv.obs.length; k++) {
+      const o = cv.obs[k];
+      if (o.x > x + 60) break;
+      if (o.top) t = Math.max(t, o.tip); else b = Math.min(b, o.tip);
+    }
+    return [t + R + 10, b - R - 10];
+  }
+  ensure(x) {
+    const r = this.rng, cv = this.cave;
+    while (this.nextX < x) {
+      const x0 = this.nextX;
+      cv.ensure(Math.floor((x0 + 300) / SEG) + 16);  // obstáculos por perto já decididos
+      const d = cv.diff(x0);
+      if (r() < 0.26 + 0.08 * d) {
+        // cristal: perto de uma parede ou de uma ponta — vale arriscar
+        const [t, b] = this.free(x0);
+        if (b - t > 20) { const e = (b - t) * 0.1; this.list.push({ x: x0, y: r() < 0.5 ? t + e : b - e, kind: 'xp' }); }
+      } else {
+        // trilha de moedas que acompanha o formato da caverna
+        const n = 4 + Math.floor(r() * 3), f = 0.2 + r() * 0.6;
+        for (let i = 0; i < n; i++) {
+          const xi = x0 + i * 34, [t, b] = this.free(xi);
+          if (b - t > 0) this.list.push({ x: xi, y: t + (b - t) * f, kind: 'coin' });
+        }
+      }
+      this.nextX = x0 + 280 + r() * 300 - 100 * d;
+    }
+  }
+  // primeiro item com x >= x0
+  from(x0) {
+    const a = this.list; let lo = 0, hi = a.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (a[m].x < x0) lo = m + 1; else hi = m; }
+    return lo;
+  }
+}

@@ -28,12 +28,19 @@ export async function fetchGhosts(day, version, limit) {
   }));
 }
 
-export function submitGhost(day, version, rec, country, player) {
-  return rpc('submit_ghost', {
+export async function submitGhost(day, version, rec, country, player) {
+  const body = {
     p_day: day, p_version: version, p_inputs: rec.inputs, p_revives: rec.revives,
     p_death_frame: rec.death_frame, p_distance: rec.distance, p_skin: rec.skin, p_country: country,
     p_player: player,
-  });
+  };
+  if (!rec.xp) return rpc('submit_ghost', body);
+  try { return await rpc('submit_ghost', { ...body, p_xp: rec.xp }); }
+  catch (e) {
+    // servidor ainda sem a migração 006 (função com p_xp não existe): envia só a distância
+    if (/function|p_xp|schema cache/i.test(e.message)) return rpc('submit_ghost', body);
+    throw e;
+  }
 }
 
 // devolve o apelido como ficou salvo (espaços normalizados); lança erro se for inválido

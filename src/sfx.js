@@ -49,6 +49,8 @@ const SOUNDS = {
   record: () => { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.25, { vol: 0.07, at: i * 0.07, type: 'triangle' })); noise(0.3, { vol: 0.05, freq: 6000, at: 0.35 }); },
   revive: () => tone(300, 1200, 0.5, { vol: 0.08, type: 'sine', attack: 0.05 }),
   count: () => tone(660, 660, 0.1, { vol: 0.06, type: 'square' }),
+  coin: () => { tone(1568, 1568, 0.05, { vol: 0.035, type: 'square' }); tone(2093, 2093, 0.09, { vol: 0.03, type: 'square', at: 0.045 }); },
+  gem: () => [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, f, 0.14, { vol: 0.05, at: i * 0.04, type: 'triangle' })),
   tick: () => tone(1200, 1200, 0.03, { vol: 0.03, type: 'square' }),
 };
 

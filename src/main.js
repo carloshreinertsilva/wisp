@@ -1,6 +1,6 @@
 import { CONFIG } from '../config.js';
 import {
-  Cave, Runner, Ghost, makeBot, meters, GEN_VERSION, H, SEG, R, START_X, FPS, hashStr,
+  Cave, Runner, Ghost, makeBot, meters, GEN_VERSION, H, SEG, R, START_X, FPS, hashStr, Items, ITEM_XP, ITEM_R,
 } from './sim.js';
 import * as net from './net.js';
 import * as ads from './ads.js';
@@ -69,6 +69,9 @@ function makeId() {
 let PID = localStorage.getItem('fdd:pid');
 if (!PID) { PID = makeId(); localStorage.setItem('fdd:pid', PID); }
 let nick = localStorage.getItem('fdd:nick') || '';
+// moedas juntadas nas cavernas (gastas na loja)
+let coins = Number(localStorage.getItem('fdd:coins') || 0);
+const addCoins = (n) => { coins += n; localStorage.setItem('fdd:coins', String(coins)); };
 if (skinById[skin]?.premium && !localStorage.getItem('fdd:owned:' + skin)) skin = 'classico';
 
 // ---------- elementos ----------
@@ -93,6 +96,7 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add
 
 // ---------- estado ----------
 const cave = new Cave(DAY);
+const items = new Items(cave, DAY);   // moedas e cristais de XP do dia
 let pool = [];          // registros de fantasmas (outros jogadores / bots)
 let ghosts = [];        // Ghost em reprodução nesta partida
 let player, run, state = 'loading', countdownT = 0, sessionPlays = 0;
@@ -103,7 +107,7 @@ let introRuns = Number(localStorage.getItem('fdd:intro') || 0);
 
 function newRun() {
   player = new Runner(cave);
-  run = { inputs: [], revives: [], death_frame: 0, distance: 0, skin, finalized: false };
+  run = { inputs: [], revives: [], death_frame: 0, distance: 0, skin, finalized: false, xp: 0, coins: 0, got: new Set() };
   const own = store.runs.slice(-5).map((r) => ({ ...r, own: true }));
   const list = pool.slice(0, CONFIG.ghostLimit).concat(own);
   // todos são simulados (contagem e estatística), mas só uma amostra é desenhada: as suas sempre aparecem
@@ -170,7 +174,7 @@ async function load() {
 }
 
 function updateBest() {
-  $('bestLabel').textContent = store.best ? t('Seu recorde hoje: {m} m', { m: store.best }) : '';
+  $('bestLabel').textContent = store.best ? t('Seu recorde hoje: {p} pts', { p: store.best }) : '';
   // sequência de dias: acesa se já jogou hoje, apagada (mas visível) se ainda falta jogar para não perder
   const st = streakInfo();
   const el = $('streakPill');
@@ -278,7 +282,7 @@ async function loadRank() {
     const sk = skinById[r.skin] || SKINS[0];
     dot.style.background = sk.color === 'rainbow' ? 'conic-gradient(#ff5a5a,#ffd34d,#7ee35a,#4fc3ff,#b36bff,#ff5a5a)' : sk.color;
     const nm = Object.assign(esc(r.nick + (r.me ? ` (${t('você')})` : '')), { className: 'nick' });
-    const ds = Object.assign(document.createElement('span'), { className: 'dist', textContent: `${r.distance} m` });
+    const ds = Object.assign(document.createElement('span'), { className: 'dist', textContent: `${r.distance} pts` });
     li.append(pos, dot, nm, ds);
     list.append(li);
   }
@@ -323,7 +327,7 @@ function renderStats() {
   const cells = [
     [`${streak}🔥`, t('sequência atual')], [bestStreak, t('melhor sequência')],
     [keys.length, t('dias jogados')], [total, t('partidas')],
-    [`${record} m`, t('recorde de sempre')], [`${days[DAY]?.best ?? 0} m`, t('recorde de hoje')],
+    [`${record} pts`, t('recorde de sempre')], [`${days[DAY]?.best ?? 0} pts`, t('recorde de hoje')],
   ];
   const g = $('statGrid'); g.innerHTML = '';
   for (const [v, l] of cells) {
@@ -339,7 +343,7 @@ function renderStats() {
     const li = document.createElement('li');
     li.append(
       Object.assign(document.createElement('span'), { className: 'nick', textContent: `${t('Caverna #{n}', { n })} · ${fmtDay(k, true)}${i === 0 ? ` (${t('hoje')})` : ''}` }),
-      Object.assign(document.createElement('span'), { className: 'dist', textContent: days[k] ? `${days[k].best} m` : '—' }),
+      Object.assign(document.createElement('span'), { className: 'dist', textContent: days[k] ? `${days[k].best} pts` : '—' }),
     );
     h.append(li);
   }
@@ -395,9 +399,9 @@ function onDeath() {
   if (navigator.vibrate) navigator.vibrate(60);
   run.death_frame = player.f;
   run.distance = meters(player.x);
-  // o ranking vale a distância total, com os revives
-  run.score = run.distance;
-  track('crash', { cave: DAY_NUM, distance: run.distance, phase: phaseIndex(player.x) + 1, revives: run.revives.length, attempt: store.plays + 1 });
+  // o ranking vale a distância total (com os revives) mais o XP dos cristais
+  run.score = run.distance + run.xp;
+  track('crash', { cave: DAY_NUM, distance: run.distance, xp: run.xp, coins: run.coins, phase: phaseIndex(player.x) + 1, revives: run.revives.length, attempt: store.plays + 1 });
   setTimeout(afterDeath, 650);
 }
 
@@ -415,8 +419,9 @@ function stopOffer() { clearTimeout(offerTimer); clearInterval(offerTick); offer
 function offerRevive() {
   stopOffer();
   const left = MAX_REVIVES - run.revives.length;
-  $('contDist').innerHTML = `${run.distance}<small>m</small>`;
+  $('contDist').innerHTML = `${run.score}<small>pts</small>`;
   $('contSub').textContent = left === 1 ? t('Última chance de continuar nesta corrida!') : t('Assista a um vídeo e continue de onde bateu');
+  $('contLeft').textContent = t('Revives restantes: {l} de {n}', { l: left, n: MAX_REVIVES });
   const bar = $('contBar');
   bar.classList.remove('run'); void bar.offsetWidth;
   bar.style.setProperty('--t', OFFER_SECS + 's'); bar.classList.add('run');
@@ -466,12 +471,12 @@ function emojiBar(pct) {
 
 let lastShare = null;
 // distância contando até o valor final
-function countUp(el, d) {
+function countUp(el, d, unit = 'm') {
   const t0 = performance.now(), dur = Math.min(900, 300 + d * 3);
   let lastV = -1;
   const step = (now) => {
     const k = Math.min(1, (now - t0) / dur), v = Math.round(d * (1 - (1 - k) ** 3));
-    if (v !== lastV) { el.innerHTML = `${v}<small>m</small>`; if (v % 7 === 0) sfx('tick', 40); lastV = v; }
+    if (v !== lastV) { el.innerHTML = `${v}<small>${unit}</small>`; if (v % 7 === 0) sfx('tick', 40); lastV = v; }
     if (k < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
@@ -495,12 +500,14 @@ function standingLine(st) {
 }
 function showOver() {
   const d = run.distance, sc = run.score ?? d;
-  const best = Math.max(store.best, d);
+  const best = Math.max(store.best, sc);
   const sk = streakInfo(true).current;
   $('overDay').textContent = t('Caverna #{n}', { n: DAY_NUM });
   $('overStreak').textContent = sk >= 2 ? t('{n} dias seguidos', { n: sk }) : '';
   $('overStreak').style.display = sk >= 2 ? '' : 'none';
-  countUp($('overDist'), d);
+  countUp($('overDist'), sc, 'pts');
+  $('overBreak').innerHTML = `${d} m <span class="xp">+ ${run.xp} XP</span>`;
+  paintCoins();
   const apply = (line) => {
     $('overPct').textContent = line.txt;
     renderBar(line.pct);
@@ -508,8 +515,9 @@ function showOver() {
   };
   apply(standingLine(standingAt(sc)));
   $('overNote').textContent = run.revives.length ? tn(run.revives.length, 'Com {n} reviver', 'Com {n} revives') : '';
-  $('overBest').textContent = d >= store.best && store.plays ? t('Novo recorde do dia!') : t('Recorde de hoje: {m} m', { m: best });
-  $('overBest').classList.toggle('rec', d >= store.best && !!store.plays);
+  $('overBest').textContent = sc >= store.best && store.plays ? t('Novo recorde do dia!') : t('Recorde de hoje: {p} pts', { p: best });
+  $('overBest').classList.toggle('rec', sc >= store.best && !!store.plays);
+  $('reviveBtn').textContent = t('▶ Reviver (vídeo) · restam {l}', { l: MAX_REVIVES - run.revives.length });
   $('reviveRow').style.display = canRevive() ? 'flex' : 'none';
   show('over');
   if (net.online()) {
@@ -535,9 +543,11 @@ function finalizeRun() {
   if (run.finalized) return run.submitP || Promise.resolve();
   run.finalized = true;
   store.plays++;
-  track('run_end', { cave: DAY_NUM, distance: run.distance, revives: run.revives.length, attempt: store.plays, record: run.distance > store.best ? 1 : 0, skin: run.skin });
-  store.best = Math.max(store.best, run.distance);
-  const rec = { inputs: run.inputs, revives: run.revives, death_frame: run.death_frame, distance: run.distance, skin: run.skin };
+  const sc = run.score ?? run.distance;
+  track('run_end', { cave: DAY_NUM, distance: run.distance, xp: run.xp, coins: run.coins, score: sc, revives: run.revives.length, attempt: store.plays, record: sc > store.best ? 1 : 0, skin: run.skin });
+  store.best = Math.max(store.best, sc);
+  addCoins(run.coins);
+  const rec = { inputs: run.inputs, revives: run.revives, death_frame: run.death_frame, distance: run.distance, xp: run.xp, skin: run.skin };
   store.runs.push(rec);
   if (store.runs.length > 5) store.runs.shift();
   saveStore();
@@ -582,6 +592,29 @@ async function revive() {
   state = 'countdown'; countdownT = 90;
 }
 
+// moedas do fim de partida, com a oferta de dobrar assistindo a um vídeo
+function paintCoins() {
+  const got = run.coins * (run.coinsX2 ? 2 : 1), total = coins + (run.finalized ? 0 : run.coins);
+  $('overCoins').innerHTML = `<i class="coin"></i><b>+${got}</b> <span>${t('moedas · total {n}', { n: total })}</span>`;
+  $('doubleRow').style.display = ads.rewardedAvailable() && run.coins > 0 && !run.coinsX2 ? 'flex' : 'none';
+}
+async function doubleCoins() {
+  if (state !== 'dead' || run.coinsX2 || !run.coins || !ads.rewardedAvailable()) return;
+  stopOffer();
+  // dobrar encerra a corrida: ela entra no ranking agora e não dá mais para reviver
+  $('reviveRow').style.display = 'none';
+  finalizeRun();
+  state = 'ad'; show(null);
+  let earned = false;
+  try { earned = await ads.showRewarded(fakeAd); } catch (e) { console.warn('vídeo falhou', e); }
+  noteAdShown();
+  track('coins_double_ad', { earned, coins: run.coins });
+  state = 'dead';
+  if (earned) { run.coinsX2 = true; addCoins(run.coins); sfx('record'); toast(t('Moedas dobradas! +{n}', { n: run.coins })); }
+  show('over');
+  paintCoins();
+}
+
 async function playAgain() {
   if (state !== 'dead') return;
   finalizeRun();
@@ -599,7 +632,7 @@ function share() {
   $('reviveRow').style.display = 'none';
   const url = CONFIG.shareUrl || location.origin + location.pathname;
   const L = lastShare;
-  const lines = [`Wisp! #${DAY_NUM} 👻`, L.sc < L.d ? t('Cheguei a {s} m (e a {d} m revivendo)', { s: L.sc, d: L.d }) : t('Cheguei a {d} m', { d: L.d })];
+  const lines = [`Wisp! #${DAY_NUM} 👻`, t('Fiz {p} pontos ({d} m + {x} XP)', { p: L.sc, d: L.d, x: L.sc - L.d })];
   if (L.pct !== null && L.pct !== undefined) lines.push((L.who === 'country' ? t('Passei {p}% dos jogadores {flag}', { p: L.pct, flag: flag(COUNTRY) }) : L.who === 'fantasmas' ? t('Passei {p}% dos fantasmas', { p: L.pct }) : t('Passei {p}% dos jogadores', { p: L.pct })).trim(), emojiBar(L.pct));
   else if (L.pos) lines.push(t('Fiquei em {pos} de {n} hoje', { pos: ordinal(L.pos), n: L.of }));
   if (L.streak >= 2) lines.push(`🔥 ${t('{n} dias seguidos', { n: L.streak })}`);
@@ -626,8 +659,8 @@ function fakeAd(seconds, why) {
 
 // ---------- simulação por quadro ----------
 let banners = [], flash = 0, lastMeter = 0, curPhase = 0, recordShown = false, ghostDeaths = 0;
-let live = null, liveM = -1, pctMark = 0;
-function resetFx() { banners = []; flash = 0; lastMeter = 0; curPhase = 0; recordShown = false; ghostDeaths = 0; live = null; liveM = -1; pctMark = 0; }
+let live = null, liveM = -1, pctMark = 0, pops = [];
+function resetFx() { pops = []; banners = []; flash = 0; lastMeter = 0; curPhase = 0; recordShown = false; ghostDeaths = 0; live = null; liveM = -1; pctMark = 0; }
 const PCT_MARKS = [50, 75, 90, 99];
 
 function tick() {
@@ -638,6 +671,7 @@ function tick() {
   const hit = player.step();
   trail.push({ x: player.x, y: player.y }); if (trail.length > 16) trail.shift();
   if (frameT % 3 === 0) spark(player.x - R, player.y + (Math.random() - 0.5) * R, skinColor(skin, frameT));
+  collectItems();
   for (const g of ghosts) {
     if (player.f <= GHOST_LAG) break;
     if (g.step()) {
@@ -650,28 +684,52 @@ function tick() {
     }
   }
   // marcos: a cada 100 m, a cada fase e ao passar o recorde
-  const m = meters(player.x);
+  const m = meters(player.x), sc = m + run.xp;
   if (m >= lastMeter + 100) { lastMeter = m - (m % 100); banners.push({ kind: 'meter', text: `${lastMeter} m`, t: 0 }); sfx('meter'); }
   const ph = phaseIndex(player.x);
   if (ph > curPhase) { curPhase = ph; banners.push({ kind: 'phase', text: t('Fase {n}', { n: ph + 1 }), sub: t(phaseOf(ph).name), t: 0 }); sfx('phase'); }
-  if (!recordShown && store.best >= 20 && m > store.best) {
+  if (!recordShown && store.best >= 20 && sc > store.best) {
     recordShown = true;
     banners.push({ kind: 'record', text: t('Novo recorde!'), t: 0 });
     confetti(player.x, player.y);
     sfx('record');
   }
   // percentil ao vivo (continua contando depois de reviver)
-  if (m !== liveM) {
-    liveM = m; live = standingAt(m);
+  if (sc !== liveM) {
+    liveM = sc; live = standingAt(sc);
     if (live && !live.few) {
       const next = PCT_MARKS.find((p) => p > pctMark && live.pct >= p);
       if (next) {
         pctMark = PCT_MARKS.filter((p) => p <= live.pct).pop();
-        if (m > 5) { banners.push({ kind: 'pct', text: t('À frente de {p}%!', { p: pctMark }), t: 0 }); sfx('meter'); }
+        if (sc > 5) { banners.push({ kind: 'pct', text: t('À frente de {p}%!', { p: pctMark }), t: 0 }); sfx('meter'); }
       }
     }
   }
   if (hit) onDeath();
+}
+
+// moedas e cristais que o jogador encosta
+function collectItems() {
+  items.ensure(player.x + 2400);
+  const reach = R + ITEM_R, L = items.list;
+  for (let k = items.from(player.x - reach); k < L.length; k++) {
+    const it = L[k];
+    if (it.x > player.x + reach) break;
+    if (run.got.has(k)) continue;
+    const dx = it.x - player.x, dy = it.y - player.y;
+    if (dx * dx + dy * dy > reach * reach) continue;
+    run.got.add(k);
+    if (it.kind === 'xp') {
+      run.xp += ITEM_XP;
+      burst(it.x, it.y, '#7af0ff', 14, 3, 0.9);
+      pops.push({ x: it.x, y: it.y, text: `+${ITEM_XP} XP`, color: '#7af0ff', t: 0 });
+      sfx('gem');
+    } else {
+      run.coins++;
+      burst(it.x, it.y, '#ffd34d', 5, 1.8, 0.8);
+      sfx('coin', 40);
+    }
+  }
 }
 
 function burst(x, y, color, n, sp, alpha = 1) {
@@ -788,6 +846,17 @@ function render() {
   }
   ctx.lineCap = 'butt';
 
+  // moedas e cristais
+  items.ensure(camX + vw + 60);
+  const got = showcase ? null : run.got;
+  for (let k = items.from(camX - 20); k < items.list.length; k++) {
+    const it = items.list[k];
+    if (it.x > camX + vw + 20) break;
+    if (got && got.has(k)) continue;
+    if (it.kind === 'xp') drawGem(it.x, it.y + Math.sin(frameT / 14 + it.x) * 2);
+    else drawCoin(it.x, it.y, Math.cos(frameT / 9 + it.x * 0.05));
+  }
+
   // fantasmas vivos: menores, sem contorno e translúcidos, para o jogador se destacar
   if (gFade > 0) {
     for (const g of gl) {
@@ -844,6 +913,16 @@ function render() {
     const [lx, ly] = toScreen(L.x, cave.botAt(L.x) - 12);
     ctx.fillText(`${L.m} m`, lx, VERT ? ly - 6 : ly);
   }
+  for (const p of pops) p.t++;
+  pops = pops.filter((p) => p.t < 50);
+  for (const p of pops) {
+    const [px, py] = toScreen(p.x, p.y);
+    ctx.globalAlpha = Math.min(1, (50 - p.t) / 15);
+    ctx.font = `20px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#1a1230'; ctx.lineWidth = 4; ctx.strokeText(p.text, px, py - 18 - p.t * 0.8);
+    ctx.fillStyle = p.color; ctx.fillText(p.text, px, py - 18 - p.t * 0.8);
+  }
+  ctx.globalAlpha = 1;
   if (!showcase && !run.crashed) drawYou(s);
   // vinheta
   const vg = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.35, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
@@ -865,6 +944,7 @@ function render() {
     ctx.strokeStyle = 'rgba(20,12,38,.85)'; ctx.lineWidth = 4; ctx.strokeText(sub, cw / 2, top + 69);
     ctx.fillStyle = live && !live.few ? '#b8ffdc' : 'rgba(255,255,255,.85)';
     ctx.fillText(sub, cw / 2, top + 69);
+    hudCounts(cw / 2, top + 94);
   }
   drawBanners(top);
   if (state === 'armed') {
@@ -879,6 +959,42 @@ function render() {
     ctx.save(); ctx.translate(cw / 2, ch / 2); ctx.scale(1 + f * 0.4, 1 + f * 0.4);
     hudText(String(n), 0, 30, 90); ctx.restore();
   }
+}
+
+// contadores da corrida: cristal + XP e moeda + moedas
+function hudCounts(cx, y) {
+  const a = `${run.xp} XP`, b = String(run.coins);
+  ctx.font = `17px ${DISPLAY}`; ctx.lineJoin = 'round';
+  const wa = ctx.measureText(a).width, wb = ctx.measureText(b).width;
+  const w = 18 + wa + 22 + 18 + wb;
+  let x = cx - w / 2;
+  ctx.save(); ctx.translate(x + 7, y - 6); drawGem(0, 0, 0.8); ctx.restore();
+  x += 18; ctx.textAlign = 'left';
+  ctx.strokeStyle = '#1a1230'; ctx.lineWidth = 4; ctx.strokeText(a, x, y); ctx.fillStyle = '#b6f6ff'; ctx.fillText(a, x, y);
+  x += wa + 22;
+  ctx.save(); ctx.translate(x + 7, y - 6); drawCoin(0, 0, 1, 0.9); ctx.restore();
+  x += 18;
+  ctx.strokeText(b, x, y); ctx.fillStyle = '#ffe28a'; ctx.fillText(b, x, y);
+}
+function drawGem(x, y, k = 1) {
+  const g = ctx;
+  g.save(); g.translate(x, y); g.scale(k, k);
+  g.fillStyle = 'rgba(122,240,255,.22)'; g.beginPath(); g.arc(0, 0, 13, 0, 7); g.fill();
+  g.beginPath(); g.moveTo(0, -9); g.lineTo(7, 0); g.lineTo(0, 9); g.lineTo(-7, 0); g.closePath();
+  g.fillStyle = '#7af0ff'; g.fill();
+  g.lineWidth = 2; g.strokeStyle = '#1a6f86'; g.stroke();
+  g.beginPath(); g.moveTo(0, -9); g.lineTo(2.5, 0); g.lineTo(0, 9); g.lineTo(-7, 0); g.closePath();
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.fill();
+  g.restore();
+}
+function drawCoin(x, y, spin = 1, k = 1) {
+  const g = ctx, sx = Math.max(0.25, Math.abs(spin));
+  g.save(); g.translate(x, y); g.scale(k, k);
+  if (VERT) g.scale(1, sx); else g.scale(sx, 1);
+  g.beginPath(); g.arc(0, 0, 7.5, 0, 7);
+  g.fillStyle = '#ffd34d'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#a8740a'; g.stroke();
+  g.beginPath(); g.arc(-1.5, -1.5, 2.4, 0, 7); g.fillStyle = 'rgba(255,255,255,.7)'; g.fill();
+  g.restore();
 }
 
 // texto grande com contorno e relevo, no estilo da logo
@@ -902,7 +1018,7 @@ function drawBanners(top) {
     ctx.globalAlpha = 1 - pout;
     ctx.textAlign = 'center';
     if (short(b)) {
-      ctx.translate(cw / 2, top + (b.kind === 'pct' ? 138 : 108) - pout * 10); ctx.scale(pop, pop);
+      ctx.translate(cw / 2, top + (b.kind === 'pct' ? 160 : 130) - pout * 10); ctx.scale(pop, pop);
       ctx.font = `22px ${DISPLAY}`; ctx.fillStyle = b.kind === 'pct' ? '#5cf0a8' : '#ffd34d';
       ctx.strokeStyle = '#1a1230'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
       ctx.strokeText(b.text, 0, 0); ctx.fillText(b.text, 0, 0);
@@ -1136,6 +1252,7 @@ function renderLangs() {
 }
 renderLangs();
 $('reviveBtn').onclick = revive;
+$('doubleBtn').onclick = doubleCoins;
 $('contBtn').onclick = revive;
 $('contNo').onclick = () => declineRevive('button');
 $('menuBtn').onclick = toMenu;
@@ -1171,6 +1288,6 @@ if (CapApp) {
 }
 
 // depuração: ?debug expõe o estado para testes automáticos
-if (params.has('debug')) window.__fdd = { cave, input, get player() { return player; }, get run() { return run; }, get state() { return state; }, get ghosts() { return ghosts; }, get curve() { return curve; }, set curve(v) { curve = v; }, standingAt, streakInfo, get live() { return live; }, get attract() { return attract; },
+if (params.has('debug')) window.__fdd = { cave, items, input, get player() { return player; }, get run() { return run; }, get state() { return state; }, get ghosts() { return ghosts; }, get curve() { return curve; }, set curve(v) { curve = v; }, standingAt, streakInfo, get live() { return live; }, get attract() { return attract; },
   // avança n quadros de jogo na hora (testes com a aba em segundo plano)
   advance(n, pilot) { for (let i = 0; i < n && state === 'playing'; i++) { if (pilot) pilot(player, input); tick(); frameT++; } render(); } };

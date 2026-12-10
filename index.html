@@ -151,6 +151,13 @@
   button.primary { background:linear-gradient(180deg, #fff1a8 0%, #ffd34d 45%, #f6b81c 100%); color:#3a2400; }
   button.ghost { background:linear-gradient(180deg, #4d3a86, #33245e); color:var(--fg); box-shadow:inset 0 3px 0 rgba(255,255,255,.16), 0 6px 0 var(--ink); }
   button.ghost:active { box-shadow:inset 0 3px 0 rgba(255,255,255,.16), 0 1px 0 var(--ink); }
+  .breakline { font-family:var(--display); font-size:17px; color:var(--muted); margin:-4px 0 4px; letter-spacing:.02em; }
+  .breakline .xp { color:#7af0ff; }
+  .coinline { font-size:15px; color:var(--muted); margin-top:6px; display:flex; align-items:center; justify-content:center; gap:6px; }
+  .coinline:empty { display:none; }
+  .coinline b { font-family:var(--display); color:#ffd34d; font-size:19px; font-weight:400; }
+  i.coin { display:inline-block; width:16px; height:16px; border-radius:50%; background:radial-gradient(circle at 35% 35%, #fff6c8 0 18%, #ffd34d 22%); border:2px solid #a8740a; }
+  button.double { background:linear-gradient(180deg, #fff0b0, #ffd34d 50%, #e0a91c); color:#3a2400; width:100%; }
   button.revive { background:linear-gradient(180deg, #b6ffdc, #5cf0a8 50%, #2fc884); color:#06331f; width:100%; }
   button.link { background:transparent; border:0; color:var(--muted); font-size:16px; padding:8px; box-shadow:none; text-decoration:none; }
   button.link:active { transform:none; color:var(--fg); box-shadow:none; }
@@ -297,6 +304,7 @@
     <ol class="help">
       <li id="helpCtl" data-t><b>Segure</b> para ir à direita, <b>solte</b> para ir à esquerda. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.</li>
       <li data-t>Uma caverna nova todo dia à meia-noite (Brasília), <b>igual para todo mundo</b>. A cada 150 m ela muda de fase.</li>
+      <li data-t>Pegue os <b>cristais</b> (cada um vale +10 XP no ranking) e as <b>moedas</b> (para a loja). Seus pontos são os metros + o XP.</li>
       <li data-t>Os bonequinhos transparentes são <b>fantasmas</b> de quem já jogou hoje. Os ✕ marcam onde eles bateram.</li>
       <li data-t>O seu fantasma também aparece para os próximos jogadores. Capriche na skin!</li>
       <li data-t>Escolha um apelido para entrar no ranking do dia e compartilhe seu resultado.</li>
@@ -311,12 +319,15 @@
   <div class="card">
     <div class="sub" id="overDay"></div>
     <div class="streakline" id="overStreak" style="display:none"></div>
-    <div class="big" id="overDist">0<small>m</small></div>
+    <div class="big" id="overDist">0<small>pts</small></div>
+    <div class="breakline" id="overBreak"></div>
     <div class="pct" id="overPct"></div>
     <div class="bar" id="overBar"></div>
     <div class="note" id="overNote"></div>
     <div class="sub" id="overBest"></div>
+    <div class="coinline" id="overCoins"></div>
     <div class="row" id="reviveRow"><button class="revive" id="reviveBtn" data-t>▶ Reviver (assistir vídeo)</button></div>
+    <div class="row" id="doubleRow"><button class="double" id="doubleBtn" data-t>▶ Dobrar moedas (vídeo)</button></div>
     <div class="row">
       <button class="primary" id="shareBtn" data-t>Compartilhar</button>
       <button class="ghost" id="againBtn" data-t>Jogar de novo</button>
@@ -333,6 +344,7 @@
     <h2 data-t>Continuar?</h2>
     <div class="big" id="contDist">0<small>m</small></div>
     <div class="sub" id="contSub">Assista a um vídeo e continue de onde bateu</div>
+    <div class="note" id="contLeft"></div>
     <div class="ctimer"><i id="contBar"></i></div>
     <div class="row"><button class="revive" id="contBtn" data-t>▶ Continuar (vídeo)</button></div>
     <div class="row slim"><button class="link" id="contNo" data-t>Não, ver resultado</button></div>
