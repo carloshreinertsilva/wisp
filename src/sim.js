@@ -2,7 +2,10 @@
 // Regra de ouro: aqui só entram + - * / e comparações (nada de Math.sin etc.),
 // para que um fantasma (lista de toques) reproduza exatamente a mesma corrida.
 
-export const GEN_VERSION = 1;
+export const GEN_VERSION = 1;  // versão das cavernas antigas (até V2_FROM)
+// A partir de V2_FROM as cavernas mudam de jeito a cada trecho (versão 2). Antes disso, tudo igual.
+export const V2_FROM = '2027-01-01';
+export const genVersion = (dayKey) => (dayKey >= V2_FROM ? 2 : 1);
 export const H = 600;          // altura do mundo
 export const SEG = 24;         // largura de cada segmento da caverna
 export const R = 11;           // raio do bonequinho
@@ -30,12 +33,27 @@ export function hashStr(s) {
   return h >>> 0;
 }
 
+// Jeitos de trecho (só na versão 2). w: largura, n: irregularidade, c: curvas,
+// o: espaço entre obstáculos (maior = menos), p: chance de par de obstáculos, ch: salões (alarga e aperta).
+export const STYLE_W = 3000;   // igual a uma fase de cor (150 m)
+const STYLE_NONE = { id: 'v1', w: 1, n: 1, c: 1, o: 1, p: 1, ch: false };
+export const CAVE_STYLES = [
+  { id: 'classica', name: 'Clássica', w: 1, n: 1, c: 1, o: 1, p: 1, ch: false },
+  { id: 'serpente', name: 'Serpente', w: 1.1, n: 0.8, c: 1.6, o: 1.2, p: 0.8, ch: false },
+  { id: 'saloes', name: 'Salões', w: 1, n: 0.7, c: 1, o: 1.1, p: 1, ch: true },
+  { id: 'estreita', name: 'Túnel apertado', w: 0.88, n: 0.6, c: 0.9, o: 1.5, p: 0.4, ch: false },
+  { id: 'espinhos', name: 'Espinheiro', w: 1.18, n: 1, c: 0.8, o: 0.78, p: 1.25, ch: false },
+  { id: 'respiro', name: 'Respiro', w: 1.2, n: 0.6, c: 0.6, o: 1.7, p: 0.5, ch: false },
+];
+
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const meters = (x) => Math.max(0, Math.floor((x - START_X) / 20));
 
 export class Cave {
   constructor(dayKey) {
-    this.seed = hashStr(`fase-do-dia:v${GEN_VERSION}:${dayKey}`);
+    this.v = genVersion(dayKey);
+    this.seed = hashStr(`fase-do-dia:v${this.v}:${dayKey}`);
+    this.srng = mulberry32(hashStr(`wisp-trechos:v2:${dayKey}`)); this.styles = [];
     this.rng = mulberry32(this.seed);
     this.top = []; this.bot = [];
     this.obs = [];               // {x, w, top:boolean, tip}
@@ -52,13 +70,15 @@ export class Cave {
     const r = this.rng;
     while (this.top.length <= n) {
       const i = this.top.length, x = i * SEG, d = this.diff(x);
+      const st = this.v >= 2 ? this.styleAt(x) : STYLE_NONE;
       if (i < 30) { this.c = H / 2; this.w = 400; }
       else {
-        const wt = 370 - 210 * d;
-        this.w += (wt + (r() - 0.5) * 140 * (0.4 + d) - this.w) * 0.08;
+        let wt = (370 - 210 * d) * st.w;
+        if (st.ch) { const ph = (i % 56) / 56; wt += ((ph < 0.5 ? ph * 2 : 2 - ph * 2) - 0.5) * 190; }
+        this.w += (wt + (r() - 0.5) * 140 * (0.4 + d) * st.n - this.w) * 0.08;
         this.w = clamp(this.w, 165, 420);
-        this.cv += (r() - 0.5) * (1.6 + 4 * d);
-        const mv = 4 + 7 * d;
+        this.cv += (r() - 0.5) * (1.6 + 4 * d) * st.c;
+        const mv = (4 + 7 * d) * st.c;
         this.cv = clamp(this.cv, -mv, mv) * 0.96;
         this.c += this.cv;
         const lo = this.w / 2 + 16, hi = H - this.w / 2 - 16;
@@ -70,12 +90,12 @@ export class Cave {
 
       // obstáculos: decididos agora, finalizados 3 segmentos depois (para medir a folga real)
       if (x >= this.nextObs) {
-        const pair = d > 0.15 && r() < 0.15 + 0.35 * d;
+        const pair = d > 0.15 && r() < (0.15 + 0.35 * d) * st.p;
         const firstTop = r() < 0.5;
         const gap = 205 - 75 * d + r() * 30;
         this.pending.push({ i, top: firstTop, gap });
         if (pair) this.pending.push({ i: i + 6 + Math.floor(r() * 3), top: !firstTop, gap: gap + 10 });
-        this.nextObs = x + (1300 - 760 * d) * (0.7 + 0.6 * r());
+        this.nextObs = x + (1300 - 760 * d) * (0.7 + 0.6 * r()) * st.o;
       }
       for (let k = this.pending.length - 1; k >= 0; k--) {
         const p = this.pending[k];
@@ -89,6 +109,20 @@ export class Cave {
         this.obs.sort((a, c) => a.x - c.x);
       }
     }
+  }
+
+  // jeito do trecho (versão 2): um por fase de cor (150 m), sorteado no dia; o primeiro é sempre o clássico
+  styleAt(x) {
+    const k = x < START_X ? 0 : Math.floor((x - START_X) / STYLE_W);
+    while (this.styles.length <= k) {
+      const n = this.styles.length;
+      if (n === 0) { this.styles.push(CAVE_STYLES[0]); continue; }
+      const prev = this.styles[n - 1];
+      let pick;
+      do { pick = CAVE_STYLES[1 + Math.floor(this.srng() * (CAVE_STYLES.length - 1))]; } while (pick === prev);
+      this.styles.push(pick);
+    }
+    return this.styles[k];
   }
 
   topAt(x) {

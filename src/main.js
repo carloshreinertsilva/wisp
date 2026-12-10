@@ -1,14 +1,16 @@
 import { CONFIG } from '../config.js';
 import {
-  Cave, Runner, Ghost, makeBot, meters, GEN_VERSION, H, SEG, R, START_X, FPS, hashStr, Items, ITEM_XP, ITEM_R,
+  Cave, Runner, Ghost, makeBot, meters, genVersion, H, SEG, R, START_X, FPS, hashStr, Items, ITEM_XP, ITEM_R,
   Powers, POWER_R, MINI_F, MINI_K,
 } from './sim.js';
 import * as net from './net.js';
+import { MAG_F, MAG_REACH } from './verify.js';
 import * as ads from './ads.js';
 import { initAnalytics, track, screen } from './analytics.js';
 import { drawCave, drawObstacle, paletteAt, phaseIndex, phaseOf } from './art.js';
 import { sfx, unlock, isMuted, setMuted } from './sfx.js';
-import { t, tn, LANG, LANGS, setLang, translateDom, ordinal, flag, countryName, fmtDay } from './i18n.js';
+import { musicUpdate, musicPause, musicOn, setMusicOn } from './music.js';
+import { t, tn, LANG, LANGS, LOCALE, setLang, translateDom, ordinal, flag, countryName, fmtDay } from './i18n.js';
 
 translateDom();
 
@@ -37,11 +39,12 @@ function todayKey() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 const DAY = todayKey();
+const GEN_VERSION = genVersion(DAY);   // 1 até 31/12/2026; 2 (cavernas com trechos variados) depois
 const DAY_NUM = Math.round((Date.parse(DAY + 'T00:00:00Z') - Date.parse(LAUNCH + 'T00:00:00Z')) / 86400000) + 1;
 const COUNTRY = ((navigator.language || '').split('-')[1] || '').toUpperCase() || null;
 
 // ---------- skins ----------
-// price 0 = de graça. As compradas ficam em fdd:owned:<id> (mesma chave das antigas premium).
+// price 0 = de graça. season: n = prêmio de quem termina a temporada em n-ésimo (ou melhor) — não se compra. As compradas ficam em fdd:owned:<id> (mesma chave das antigas premium).
 // A skin vai junto com o fantasma para o servidor (só letras minúsculas); quem tiver uma versão
 // antiga do app vê uma skin desconhecida como Clássico.
 const SKINS = [
@@ -49,13 +52,13 @@ const SKINS = [
   { id: 'lava', name: 'Lava', color: '#ff7a3d', price: 0 },
   { id: 'limo', name: 'Limo', color: '#7ee35a', price: 0 },
   { id: 'neon', name: 'Neon', color: '#ff4fd8', price: 0 },
-  { id: 'gelo', name: 'Gelo', color: '#8fe3ff', price: 150 },
-  { id: 'rubi', name: 'Rubi', color: '#ff3d5e', price: 150 },
-  { id: 'ametista', name: 'Ametista', color: '#a77bff', price: 250 },
-  { id: 'ouro', name: 'Ouro', color: '#ffd34d', price: 400 },
-  { id: 'brasa', name: 'Brasa', color: 'ember', price: 600 },
-  { id: 'aurora', name: 'Aurora', color: 'aurora', price: 900 },
-  { id: 'arco', name: 'Arco-íris', color: 'rainbow', price: 1200 },
+  { id: 'gelo', name: 'Gelo', color: '#8fe3ff', price: 600 },
+  { id: 'rubi', name: 'Rubi', color: '#ff3d5e', price: 600 },
+  { id: 'ametista', name: 'Ametista', color: '#a77bff', price: 1200 },
+  { id: 'ouro', name: 'Ouro', color: '#ffd34d', price: 2500 },
+  { id: 'brasa', name: 'Brasa', color: 'ember', season: 3 },
+  { id: 'aurora', name: 'Aurora', color: 'aurora', season: 2 },
+  { id: 'arco', name: 'Arco-íris', color: 'rainbow', season: 1 },
 ];
 const skinById = Object.fromEntries(SKINS.map((s) => [s.id, s]));
 // cores animadas; q = passo do tom (os fantasmas usam passos maiores, para caber no cache de desenhos)
@@ -79,22 +82,102 @@ function swatchBg(c) {
 // rastros: só aparecem no seu Wisp (por enquanto não vão para o servidor)
 const TRAILS = [
   { id: 'luz', name: 'Luz', price: 0 },
-  { id: 'faisca', name: 'Faíscas', price: 150 },
-  { id: 'bolhas', name: 'Bolhas', price: 250 },
-  { id: 'estrelas', name: 'Estrelas', price: 400 },
-  { id: 'fogo', name: 'Fogo', price: 600 },
-  { id: 'arco', name: 'Arco-íris', price: 900 },
-  { id: 'cometa', name: 'Cometa', price: 1300 },
+  { id: 'faisca', name: 'Faíscas', price: 500 },
+  { id: 'bolhas', name: 'Bolhas', price: 1000 },
+  { id: 'estrelas', name: 'Estrelas', price: 1800 },
+  { id: 'fogo', name: 'Fogo', price: 3500 },
+  { id: 'arco', name: 'Arco-íris', season: 1 },
+  { id: 'cometa', name: 'Cometa', price: 6000 },
 ];
 const trailById = Object.fromEntries(TRAILS.map((s) => [s.id, s]));
 const TRAIL_N = 28;
-const ownKey = (kind, id) => (kind === 'skin' ? 'fdd:owned:' : 'fdd:owned:rastro:') + id;
+// destaque no ranking: cor do nome e emblema (vão para o servidor e aparecem para todo mundo).
+// A coroa não se compra: é do 1º da temporada (2º e 3º ganham medalha).
+const NAME_COLORS = [
+  { id: 'branco', name: 'Branco', color: '#ffffff', price: 0 },
+  { id: 'ciano', name: 'Ciano', color: '#6fd3ff', price: 800 },
+  { id: 'menta', name: 'Menta', color: '#5cf0a8', price: 800 },
+  { id: 'rosa', name: 'Rosa', color: '#ff7ae0', price: 800 },
+  { id: 'laranja', name: 'Laranja', color: '#ff9a3d', price: 1500 },
+  { id: 'dourado', name: 'Dourado', color: '#ffd34d', price: 3000 },
+];
+const BADGES = [
+  { id: 'nenhum', name: 'Nenhum', icon: '', price: 0 },
+  { id: 'fantasma', name: 'Fantasma', icon: '👻', price: 600 },
+  { id: 'raio', name: 'Raio', icon: '⚡', price: 1200 },
+  { id: 'fogo', name: 'Fogo', icon: '🔥', price: 1200 },
+  { id: 'lua', name: 'Lua', icon: '🌙', price: 2000 },
+  { id: 'caveira', name: 'Caveira', icon: '💀', price: 2500 },
+  { id: 'diamante', name: 'Diamante', icon: '💎', price: 5000 },
+];
+const colorById = Object.fromEntries(NAME_COLORS.map((s) => [s.id, s]));
+const badgeById = Object.fromEntries(BADGES.map((s) => [s.id, s]));
+const nameColorOf = (id) => (colorById[id] || NAME_COLORS[0]).color;
+const badgeOf = (id) => (badgeById[id] || BADGES[0]).icon;
+const SEASON_MARK = ['', '👑', '🥈', '🥉'];
+
+// ---------- carteira ----------
+// 'server': moedas e itens valem pelo servidor (o aparelho guarda uma cópia);
+// 'local': servidor sem a carteira ainda, ou ?debug: tudo só no aparelho, como antes;
+// 'offline': sem conexão agora: dá para jogar, mas comprar espera a internet voltar.
+let walletMode = net.online() && !DEBUG ? 'offline' : 'local';
+const PEND_KEY = 'fdd:coins:pend';   // moedas de corridas que não chegaram ao servidor
+function localOwnedList() {
+  const out = [];
+  for (const kind of Object.keys(OWN_PREFIX)) for (const id of Object.keys(catalog(kind)))
+    if (catalog(kind)[id].price > 0 && localStorage.getItem(ownKey(kind, id))) out.push(`${kind}:${id}`);
+  return out;
+}
+function applyWallet(st) {
+  setCoins(Number(st.coins) || 0);
+  const mine = new Set(st.owned || []);
+  for (const kind of Object.keys(OWN_PREFIX)) for (const id of Object.keys(catalog(kind))) {
+    const it = catalog(kind)[id];
+    if (it.price === 0) continue;
+    if (mine.has(`${kind}:${id}`)) localStorage.setItem(ownKey(kind, id), '1');
+    else localStorage.removeItem(ownKey(kind, id));
+  }
+  if (st.ads != null) localStorage.setItem(shopAdKey(), String(st.ads));
+  // usando algo que não é mais seu: volta para o grátis
+  for (const [tab, free] of [['skins', 'classico'], ['trails', 'luz'], ['colors', 'branco'], ['badges', 'nenhum']]) {
+    const tb = TABS[tab];
+    if (tb && !owned(tb.kind, tb.get())) tb.set(free);
+  }
+}
+async function syncWallet() {
+  if (!net.online() || DEBUG) return;
+  try {
+    let st = await net.walletState(PID);
+    if (!st.migrated) st = await net.walletMigrate(PID, coins, localOwnedList());
+    const pend = Number(localStorage.getItem(PEND_KEY) || 0);
+    if (pend > 0) {
+      const r = await net.walletOffline(PID, pend);
+      localStorage.removeItem(PEND_KEY);
+      st.coins = r.coins;
+    }
+    walletMode = 'server';
+    applyWallet(st);
+  } catch (e) {
+    walletMode = net.missingFn(e) ? 'local' : 'offline';
+    if (walletMode === 'offline') console.warn('carteira indisponível', e);
+  }
+  if (cur === 'skinsScr') renderSkins();
+}
+
+const OWN_PREFIX = { skin: 'fdd:owned:', trail: 'fdd:owned:rastro:', color: 'fdd:owned:cor:', badge: 'fdd:owned:emblema:' };
+const ownKey = (kind, id) => OWN_PREFIX[kind] + id;
+const catalog = (kind) => ({ skin: skinById, trail: trailById, color: colorById, badge: badgeById })[kind];
 function owned(kind, id) {
-  const it = (kind === 'skin' ? skinById : trailById)[id];
+  const it = catalog(kind)[id];
   return !!it && (it.price === 0 || !!localStorage.getItem(ownKey(kind, id)));
 }
+const seasonText = (it) => t('Prêmio do {n}º lugar da temporada', { n: it.season });
 let trailId = localStorage.getItem('fdd:rastro') || 'luz';
 if (!owned('trail', trailId)) trailId = 'luz';
+let colorId = localStorage.getItem('fdd:cor') || 'branco';
+if (!owned('color', colorId)) colorId = 'branco';
+let badgeId = localStorage.getItem('fdd:emblema') || 'nenhum';
+if (!owned('badge', badgeId)) badgeId = 'nenhum';
 
 // desenha o rastro a partir das últimas posições (pts, do mais velho ao mais novo); k = escala do Wisp
 function drawTrail(g, pts, id, col, t, k = 1) {
@@ -182,6 +265,7 @@ let nick = localStorage.getItem('fdd:nick') || '';
 // moedas juntadas nas cavernas (gastas na loja)
 let coins = Number(localStorage.getItem('fdd:coins') || 0);
 const addCoins = (n) => { coins += n; localStorage.setItem('fdd:coins', String(coins)); };
+const setCoins = (n) => { coins = n; localStorage.setItem('fdd:coins', String(coins)); };
 if (!owned('skin', skin)) skin = 'classico';
 
 // ---------- elementos ----------
@@ -236,6 +320,7 @@ function stepAttract() {
   if (!attract) return;
   let lead = -1, leadY = H / 2;
   for (const g of attract.ghosts) {
+    if (g.rec.nick) leaderHist(g);
     if (g.step()) { burst(g.r.x, g.r.y, skinColor(g.rec.skin, frameT), 6, 2.2, 0.3); attract.marks.push({ x: g.r.x, y: g.r.y }); }
     if (!g.dead && !g.gone && g.r.x > lead) { lead = g.r.x; leadY = g.r.y; }
   }
@@ -263,15 +348,24 @@ async function load() {
     try { real = await net.fetchGhosts(DAY, GEN_VERSION, CONFIG.ghostLimit); }
     catch (e) { console.warn('Falha ao buscar fantasmas', e); }
   }
-  pool = [...real];
+  // líderes da temporada: a melhor corrida de hoje de cada um, sempre na caverna e com nome
+  let leaders = [];
+  if (net.online()) {
+    try { leaders = await net.fetchLeaderGhosts(DAY, GEN_VERSION); }
+    catch (e) { console.warn('Sem fantasmas dos líderes', e); }
+  }
+  const lk = (r) => `${r.death_frame}:${r.inputs.length}:${r.distance}`, lset = new Set(leaders.map(lk));
+  pool = real.filter((r) => !lset.has(lk(r)));
   // Modo demo (ou dia com poucos jogadores): completa com bots, que nunca entram no ranking online.
   const want = net.online() ? Math.min(CONFIG.botFill ?? 150, CONFIG.ghostLimit) : CONFIG.ghostLimit;
   const nBots = Math.max(0, want - real.length);
   const botCount = Number(params.get('bots')) || nBots;
   for (let i = 0; i < botCount; i++) pool.push(makeBot(cave, hashStr(DAY) + i * 7919));
   pool.sort(() => Math.random() - 0.5);
+  pool.unshift(...leaders);   // na frente: entram sempre e são desenhados
   $('ghostLabel').textContent = net.online()
     ? (real.length >= 5 ? t('{n} fantasmas na caverna hoje', { n: real.length }) : t('Seja um dos primeiros fantasmas de hoje'))
+      + (leaders.length ? ' · ' + tn(leaders.length, '{n} líder da temporada', '{n} líderes da temporada') : '')
     : t('{n} fantasmas (modo demo)', { n: pool.length });
   newRun();
   resetAttract();
@@ -298,75 +392,116 @@ function updateBest() {
 // ---------- loja ----------
 // Toque num item para ver na prévia; o botão embaixo usa ou compra.
 let shopTab = 'skins', shopSel = null;
-const SHOP_AD_COINS = 30, SHOP_AD_MAX = 3;
+const SHOP_AD_COINS = 50, SHOP_AD_MAX = 3;
 const shopAdKey = () => `fdd:shopad:${DAY}`;
+const TABS = {
+  skins: { kind: 'skin', list: SKINS, get: () => skin, set: (id) => { skin = id; localStorage.setItem('fdd:skin', id); if (run && !run.finalized && state !== 'playing') run.skin = id; } },
+  trails: { kind: 'trail', list: TRAILS, get: () => trailId, set: (id) => { trailId = id; localStorage.setItem('fdd:rastro', id); syncStyle(); } },
+  colors: { kind: 'color', list: NAME_COLORS, get: () => colorId, set: (id) => { colorId = id; localStorage.setItem('fdd:cor', id); syncStyle(); } },
+  badges: { kind: 'badge', list: BADGES, get: () => badgeId, set: (id) => { badgeId = id; localStorage.setItem('fdd:emblema', id); syncStyle(); } },
+};
+const SHOP_NOTES = {
+  skin: 'Sua skin aparece no seu fantasma para todo mundo que joga depois de você.',
+  trail: 'O rastro aparece atrás do seu Wisp e, se você estiver entre os líderes da temporada, no seu fantasma.',
+  color: 'A cor do seu nome no ranking e no seu fantasma, para todo mundo ver.',
+  badge: 'O emblema aparece ao lado do seu nome no ranking. A coroa 👑 é só do 1º da temporada!',
+};
 function renderSkins() {
-  const list = shopTab === 'skins' ? SKINS : TRAILS, kind = shopTab === 'skins' ? 'skin' : 'trail';
-  const using = kind === 'skin' ? skin : trailId;
+  const tab = TABS[shopTab], kind = tab.kind, list = tab.list, using = tab.get();
   if (!shopSel || shopSel.kind !== kind) shopSel = { kind, id: using };
-  for (const b of document.querySelectorAll('#shopTabs .tab')) b.classList.toggle('sel', b.dataset.tab === shopTab);
+  for (const b of document.querySelectorAll('#shopTabs .tab')) b.classList.toggle('on', b.dataset.tab === shopTab);
   $('shopCoins').textContent = coins;
   const box = $('skins'); box.innerHTML = '';
   for (const s of list) {
     const wrap = document.createElement('div'); wrap.className = 'item';
     const b = document.createElement('button');
-    b.className = 'skin' + (s.id === shopSel.id ? ' sel' : '') + (kind === 'trail' ? ' trailsw' : '');
+    b.className = 'skin' + (s.id === shopSel.id ? ' sel' : '') + (kind !== 'skin' ? ' trailsw' : '');
     b.title = t(s.name);
     if (kind === 'skin') b.style.background = swatchBg(s.color);
-    else {
+    else if (kind === 'trail') {
       const c = document.createElement('canvas'); c.width = 92; c.height = 92; b.appendChild(c);
       const g = c.getContext('2d'); g.scale(2, 2);
       const pts = []; for (let i = 0; i < TRAIL_N; i++) pts.push({ x: 2 + i * 1.3, y: 23 + Math.sin(i / 4) * 6 });
       drawTrail(g, pts, s.id, skinColor(skin, 0), 40, 0.75);
+    } else if (kind === 'color') {
+      b.innerHTML = `<span class="swtxt" style="color:${s.color}">Aa</span>`;
+    } else {
+      b.innerHTML = `<span class="swtxt">${s.icon || '—'}</span>`;
     }
     const tag = document.createElement('span'); tag.className = 'price';
     if (s.id === using) tag.textContent = '✓';
     else if (owned(kind, s.id)) tag.textContent = '';
+    else if (s.season) { tag.textContent = `🏆 ${s.season}º`; tag.classList.add('season'); }
     else { tag.innerHTML = `<i class="coin"></i>${s.price}`; if (coins < s.price) tag.classList.add('poor'); }
     b.onclick = (e) => { e.stopPropagation(); shopSel = { kind, id: s.id }; track('shop_view', { kind, id: s.id }); renderSkins(); };
     wrap.append(b, tag); box.appendChild(wrap);
   }
   // linha de compra
-  const it = (kind === 'skin' ? skinById : trailById)[shopSel.id];
+  const it = catalog(kind)[shopSel.id];
   const btn = $('buyBtn'), has = owned(kind, it.id);
   $('skinName').textContent = t(it.name);
   btn.disabled = false; btn.className = 'buy';
   if (it.id === using) { btn.textContent = t('Em uso'); btn.disabled = true; }
   else if (has) btn.textContent = t('Usar');
+  else if (it.season) { btn.textContent = t('Só no pódio'); btn.disabled = true; }
   else if (coins >= it.price) { btn.textContent = t('Comprar · {n} moedas', { n: it.price }); btn.className = 'buy gold'; }
   else { btn.textContent = t('Faltam {n} moedas', { n: it.price - coins }); btn.disabled = true; }
-  $('shopNote').textContent = kind === 'skin'
-    ? t('Sua skin aparece no seu fantasma para todo mundo que joga depois de você.')
-    : t('O rastro aparece atrás do seu Wisp enquanto você joga.');
+  $('shopNote').textContent = it.season && !has ? seasonText(it) + ' — ' + t('não está à venda.') : t(SHOP_NOTES[kind]);
+  if ((kind === 'color' || kind === 'badge') && !nick) $('shopNote').textContent += ' ' + t('(Escolha um apelido no Ranking para aparecer.)');
   // vídeo por moedas (poucas vezes por dia)
   const used = Number(localStorage.getItem(shopAdKey()) || 0);
   $('shopAdBtn').hidden = !ads.rewardedAvailable() || used >= SHOP_AD_MAX;
   $('shopAdBtn').textContent = t('▶ +{n} moedas (vídeo) · {l}/{m}', { n: SHOP_AD_COINS, l: SHOP_AD_MAX - used, m: SHOP_AD_MAX });
   startShopPreview();
 }
-function shopBuyOrUse() {
-  const kind = shopSel.kind, it = (kind === 'skin' ? skinById : trailById)[shopSel.id];
+let buying = false;
+async function shopBuyOrUse() {
+  const kind = shopSel.kind, it = catalog(kind)[shopSel.id];
   if (!owned(kind, it.id)) {
-    if (coins < it.price) return;
-    addCoins(-it.price);
-    localStorage.setItem(ownKey(kind, it.id), '1');
+    if (it.season || coins < it.price || buying) return;
+    if (walletMode === 'offline') { toast(t('Precisa de internet para comprar.')); syncWallet(); return; }
+    if (walletMode === 'server') {
+      buying = true; $('buyBtn').disabled = true;
+      try { applyWallet(await net.walletBuy(PID, kind, it.id)); }
+      catch (e) {
+        buying = false;
+        toast(/insuficiente/.test(e.message) ? t('Moedas insuficientes.') : t('Não deu para comprar agora. Tente de novo.'));
+        syncWallet().then(renderSkins); return;
+      }
+      buying = false;
+      if (!owned(kind, it.id)) { renderSkins(); return; }
+    } else {
+      addCoins(-it.price);
+      localStorage.setItem(ownKey(kind, it.id), '1');
+    }
     track('shop_buy', { kind, id: it.id, price: it.price, coins_left: coins });
     sfx('record');
     toast(t('{item} é seu! ✨', { item: t(it.name) }));
-  } else track(kind === 'skin' ? 'skin_select' : 'trail_select', { [kind]: it.id });
-  if (kind === 'skin') { skin = it.id; localStorage.setItem('fdd:skin', skin); if (run && !run.finalized && state !== 'playing') run.skin = skin; }
-  else { trailId = it.id; localStorage.setItem('fdd:rastro', trailId); }
+  } else track('shop_use', { kind, id: it.id });
+  TABS[shopTab].set(it.id);
   renderSkins();
+}
+// manda rastro, cor do nome e emblema para o servidor (só quem tem apelido aparece)
+function syncStyle() {
+  if (!net.online() || DEBUG || !nick) return;
+  net.setStyle(PID, trailId === 'luz' ? null : trailId, colorId === 'branco' ? null : colorId, badgeId === 'nenhum' ? null : badgeId)
+    .catch((e) => console.warn('estilo não salvo', e));
 }
 async function shopAd() {
   const used = Number(localStorage.getItem(shopAdKey()) || 0);
   if (used >= SHOP_AD_MAX || !ads.rewardedAvailable()) return;
   show(null);
   let earned = false;
-  try { earned = await ads.showRewarded(fakeAd); } catch (e) { console.warn('vídeo falhou', e); }
+  try { earned = await withAdAudio(() => ads.showRewarded(fakeAd)); } catch (e) { console.warn('vídeo falhou', e); }
   noteAdShown();
   track('shop_coins_ad', { earned });
-  if (earned) { localStorage.setItem(shopAdKey(), String(used + 1)); addCoins(SHOP_AD_COINS); sfx('coin'); toast(t('+{n} moedas!', { n: SHOP_AD_COINS })); }
+  if (earned && walletMode === 'server') {
+    try {
+      const r = await net.walletAd(PID);
+      setCoins(r.coins); localStorage.setItem(shopAdKey(), String(r.ads));
+      sfx('coin'); toast(t('+{n} moedas!', { n: SHOP_AD_COINS }));
+    } catch (e) { console.warn('vídeo da loja', e); toast(t('Não deu para registrar as moedas agora.')); }
+  } else if (earned) { localStorage.setItem(shopAdKey(), String(used + 1)); addCoins(SHOP_AD_COINS); sfx('coin'); toast(t('+{n} moedas!', { n: SHOP_AD_COINS })); }
   show('skinsScr'); renderSkins();
 }
 // prévia animada: o Wisp voando com a skin e o rastro escolhidos
@@ -382,6 +517,18 @@ function startShopPreview() {
     if (c.width !== Math.round(W * k)) { c.width = Math.round(W * k); c.height = Math.round(Hh * k); }
     g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, Hh);
     t0++;
+    if (shopSel && (shopSel.kind === 'color' || shopSel.kind === 'badge')) {
+      // plaquinha do ranking com o nome
+      const col = shopSel.kind === 'color' ? nameColorOf(shopSel.id) : nameColorOf(colorId);
+      const bd = shopSel.kind === 'badge' ? badgeOf(shopSel.id) : badgeOf(badgeId);
+      drawWisp(W * 0.18, Hh / 2 + Math.sin(t0 / 22) * 6, skinColor(skin, t0), 0, true, 1.6, t0, g);
+      g.font = `26px ${DISPLAY}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      const txt = `${bd ? bd + ' ' : ''}${nick || t('Você')}`;
+      g.strokeStyle = '#1a1230'; g.lineWidth = 5; g.strokeText(txt, W * 0.32, Hh / 2);
+      g.fillStyle = col; g.fillText(txt, W * 0.32, Hh / 2);
+      requestAnimationFrame(step);
+      return;
+    }
     const sk = shopSel && shopSel.kind === 'skin' ? shopSel.id : skin;
     const tr = shopSel && shopSel.kind === 'trail' ? shopSel.id : trailId;
     const col = skinColor(sk, t0), sc = 1.7, cx = W * 0.62, cy = Hh / 2 + Math.sin(t0 / 22) * Hh * 0.22;
@@ -421,6 +568,7 @@ function renderNickBox() {
     try {
       nick = await net.setNick(PID, inp.value);
       localStorage.setItem('fdd:nick', nick);
+      syncStyle();
       track('nick_set');
       renderNickBox.editing = false;
       toast(t('Pronto, {nick}! 🏆', { nick }));
@@ -435,11 +583,19 @@ function renderNickBox() {
   box.append(f);
 }
 
+// datas da semana (segunda a domingo) e da temporada (mês) que contêm o dia de hoje
+function periodInfo() {
+  const d = new Date(DAY + 'T12:00:00Z'), dow = (d.getUTCDay() + 6) % 7;   // 0 = segunda
+  const add = (n) => new Date(d.getTime() + n * 86400000).toISOString().slice(0, 10);
+  const monthEnd = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  let month = '';
+  try { month = new Intl.DateTimeFormat(LOCALE, { month: 'long', timeZone: 'UTC' }).format(d); } catch {}
+  return { weekStart: add(-dow), weekEnd: add(6 - dow), weekLeft: 6 - dow, month, monthLeft: monthEnd - d.getUTCDate() };
+}
+const leftText = (n) => (n === 0 ? t('termina hoje') : tn(n, 'termina amanhã', 'termina em {n} dias'));
+let rankPeriod = 'day';
+
 async function openRank() {
-  $('rankDay').textContent = `${t('Caverna #{n}', { n: DAY_NUM })} · ${fmtDay(DAY)}`;
-  const ct = $('countryTab');
-  ct.style.display = COUNTRY ? '' : 'none';
-  ct.textContent = `${flag(COUNTRY)} ${countryName(COUNTRY)}`.trim();
   renderNickBox.editing = false;
   renderNickBox();
   // veio do fim de partida: a corrida entra no ranking agora (e o reviver deixa de valer)
@@ -447,14 +603,50 @@ async function openRank() {
   loadRank();
 }
 
+function paintRankHead() {
+  const P = periodInfo(), info = $('seasonInfo'), ct = $('countryTab');
+  for (const b of document.querySelectorAll('#periodTabs .tab')) b.classList.toggle('on', b.dataset.period === rankPeriod);
+  $('scopeTabs').style.display = rankPeriod === 'day' && COUNTRY ? '' : 'none';
+  ct.textContent = `${flag(COUNTRY)} ${countryName(COUNTRY)}`.trim();
+  info.hidden = false;
+  if (rankPeriod === 'day') {
+    $('rankTitle').textContent = t('Ranking de hoje');
+    $('rankDay').textContent = `${t('Caverna #{n}', { n: DAY_NUM })} · ${fmtDay(DAY)}`;
+    info.innerHTML = t('Cada dia vale até <b>150 ★</b> na semana e na temporada: 10 por jogar, mais a sua posição e o pódio.');
+  } else if (rankPeriod === 'week') {
+    $('rankTitle').textContent = t('Ranking da semana');
+    $('rankDay').textContent = `${fmtDay(P.weekStart, true)} – ${fmtDay(P.weekEnd, true)} · ${leftText(P.weekLeft)}`;
+    info.innerHTML = t('O pódio da semana ganha bônus na temporada: <b>1º +300 ★</b> · <b>2º +200 ★</b> · <b>3º +100 ★</b>');
+  } else if (rankPeriod === 'season') {
+    $('rankTitle').textContent = t('Temporada');
+    $('rankDay').textContent = `${P.month.charAt(0).toUpperCase()}${P.month.slice(1)} · ${leftText(P.monthLeft)}`;
+    info.innerHTML = t('Quem fechar o mês no pódio ganha skins exclusivas: <b>1º Arco-íris</b> · <b>2º Aurora</b> · <b>3º Brasa</b>');
+  } else {
+    $('rankTitle').textContent = t('Recordes');
+    $('rankDay').textContent = t('A melhor corrida de cada jogador, de todos os tempos');
+    info.hidden = true;
+  }
+}
+
 async function loadRank() {
+  paintRankHead();
+  const period = rankPeriod;
   const list = $('rankList'); list.innerHTML = '';
   const msg = (t) => { const li = document.createElement('li'); li.className = 'empty'; li.textContent = t; list.append(li); };
   if (!net.online()) return msg(t('O ranking precisa do servidor (modo demo).'));
   msg(t('Carregando…'));
   let rows;
-  try { rows = await net.fetchTop(DAY, GEN_VERSION, PID, rankScope === 'country' ? COUNTRY : null, 50); }
-  catch { list.innerHTML = ''; return msg(t('Não deu para carregar o ranking. Tente de novo.')); }
+  try {
+    rows = period === 'day' ? await net.fetchTopStyled(DAY, GEN_VERSION, PID, rankScope === 'country' ? COUNTRY : null, 50)
+      : period === 'week' ? await net.fetchWeek(DAY, PID, 50)
+      : period === 'season' ? await net.fetchSeason(DAY, PID, 50)
+      : await net.fetchRecords(PID, 50);
+  } catch (e) {
+    if (period !== rankPeriod) return;
+    list.innerHTML = '';
+    return msg(/function|schema cache/i.test(e.message) ? t('Em breve! Este ranking está chegando.') : t('Não deu para carregar o ranking. Tente de novo.'));
+  }
+  if (period !== rankPeriod) return;   // trocou de aba enquanto carregava
   list.innerHTML = '';
   if (!rows.length) return msg(nick ? t('Ninguém no ranking ainda. Jogue e seja o primeiro!') : t('Ninguém no ranking ainda.'));
   let lastPos = 0;
@@ -464,14 +656,50 @@ async function loadRank() {
     const li = document.createElement('li'); if (r.me) li.className = 'me';
     const pos = Object.assign(document.createElement('span'), { className: 'pos', textContent: r.pos <= 3 ? ['🥇', '🥈', '🥉'][r.pos - 1] : r.pos });
     const dot = Object.assign(document.createElement('span'), { className: 'dot' });
-    const sk = skinById[r.skin] || SKINS[0];
-    dot.style.background = sk.color === 'rainbow' ? 'conic-gradient(#ff5a5a,#ffd34d,#7ee35a,#4fc3ff,#b36bff,#ff5a5a)' : sk.color;
-    const nm = Object.assign(esc(r.nick + (r.me ? ` (${t('você')})` : '')), { className: 'nick' });
-    const ds = Object.assign(document.createElement('span'), { className: 'dist', textContent: `${r.distance} pts` });
+    dot.style.background = swatchBg((skinById[r.skin] || SKINS[0]).color);
+    const bd = badgeOf(r.badge), sp = Number(r.season_pos) || 0;
+    const nm = Object.assign(esc((bd ? bd + ' ' : '') + r.nick + (r.me ? ` (${t('você')})` : '')), { className: 'nick' });
+    if (r.name_color) nm.style.color = nameColorOf(r.name_color);
+    if (sp >= 1 && sp <= 3 && period !== 'season') {
+      nm.append(Object.assign(document.createElement('span'), { className: 'smark', textContent: ' ' + SEASON_MARK[sp], title: t('{n}º da temporada', { n: sp }) }));
+    }
+    const ds = Object.assign(document.createElement('span'), { className: 'dist' });
+    if (period === 'day') ds.textContent = `${r.distance} pts`;
+    else if (period === 'all') ds.textContent = `${r.score} pts`;
+    else ds.textContent = `${r.pts} ★`;
+    if (period === 'week' || period === 'season') {
+      nm.append(Object.assign(document.createElement('span'), { className: 'days', textContent: tn(Number(r.days), '{n} dia', '{n} dias') }));
+    } else if (period === 'all' && r.day) {
+      nm.append(Object.assign(document.createElement('span'), { className: 'days', textContent: fmtDay(r.day, true) }));
+    }
     li.append(pos, dot, nm, ds);
     list.append(li);
   }
-  if (!rows.some((r) => r.me) && nick) msg(t('Você ainda não jogou hoje.'));
+  if (!rows.some((r) => r.me) && nick) {
+    msg(period === 'day' ? t('Você ainda não jogou hoje.') : period === 'all' ? t('Jogue para entrar nos recordes.') : t('Jogue hoje para somar pontos.'));
+  }
+}
+
+// prêmios do pódio: ao abrir o jogo, libera as skins das temporadas encerradas em que você ficou no pódio
+async function checkPrizes() {
+  if (!net.online() || DEBUG || !nick) return;
+  let rows;
+  await walletReady;
+  try {
+    if (walletMode === 'server') { rows = await net.claimPrizes(PID); if (rows && rows.length) applyWallet(await net.walletState(PID)); }
+    else rows = await net.fetchPodium(PID);
+  } catch { return; }
+  for (const r of rows || []) {
+    const key = `fdd:premio:${r.season}`;
+    if (localStorage.getItem(key)) continue;
+    const got = [];
+    for (const s of SKINS) if (s.season && s.season >= r.pos) { localStorage.setItem(ownKey('skin', s.id), '1'); got.push(t(s.name)); }
+    for (const s of TRAILS) if (s.season && s.season >= r.pos) localStorage.setItem(ownKey('trail', s.id), '1');
+    localStorage.setItem(key, String(r.pos));
+    track('season_prize', { season: r.season, pos: r.pos });
+    sfx('record');
+    toast(t('🏆 {p}º lugar na temporada! Liberado: {itens}', { p: r.pos, itens: got.join(', ') }));
+  }
 }
 
 // ---------- seus números (só neste aparelho) ----------
@@ -561,7 +789,7 @@ async function maybeInterstitial(rewardedThisRun) {
   adLog.n++; noteAdShown();
   track('interstitial_show', { attempt: store.plays, today_n: adLog.n });
   state = 'ad'; show(null);
-  try { await ads.showInterstitial(fakeAd); } catch (e) { console.warn("intersticial falhou", e); }
+  try { await withAdAudio(() => ads.showInterstitial(fakeAd)); } catch (e) { console.warn("intersticial falhou", e); }
 }
 
 // primeiro toque: decola já segurando
@@ -736,10 +964,43 @@ function finalizeRun() {
   store.runs.push(rec);
   if (store.runs.length > 5) store.runs.shift();
   saveStore();
+  const mine = run;
   run.submitP = net.online() && !DEBUG // no modo de teste (?debug) nada vai para o servidor
-    ? net.submitGhost(DAY, GEN_VERSION, rec, COUNTRY, PID).catch((e) => console.warn('Falha ao enviar fantasma', e))
+    ? walletReady.then(() => submitRunServer(mine, rec))
     : Promise.resolve();
   return run.submitP;
+}
+
+// corrida para o servidor: com a carteira, as moedas são creditadas lá; se a conexão falhar,
+// ficam pendentes e entram (com teto) na próxima vez que o app abrir
+async function submitRunServer(r, rec) {
+  if (walletMode === 'server') {
+    try {
+      // primeiro a conferência no servidor; sem ela publicada, o envio direto (com teto)
+      const res = (await net.verifyRunServer(DAY, GEN_VERSION, rec, COUNTRY, PID))
+        || (await net.submitRun(DAY, GEN_VERSION, { ...rec, coins: r.coins }, COUNTRY, PID));
+      if (res.credited !== r.coins) console.warn('moedas conferidas', res.credited, 'no aparelho', r.coins);
+      r.serverId = res.run;
+      // o saldo do servidor já tem as moedas desta corrida; o dobro (se houver) vai em seguida
+      setCoins(res.coins + (r.coinsX2 && !r.doubleSent ? r.coins : 0));
+      if (r.coinsX2) await sendDouble(r);
+      return;
+    } catch (e) {
+      if (!net.missingFn(e) && !/inválid|confere/i.test(e.message) && !(e.status >= 400 && e.status < 500)) {
+        localStorage.setItem(PEND_KEY, String(Number(localStorage.getItem(PEND_KEY) || 0) + r.coins * (r.coinsX2 ? 2 : 1)));
+      }
+      console.warn('Falha ao enviar corrida', e);
+      return;
+    }
+  }
+  if (walletMode === 'offline') localStorage.setItem(PEND_KEY, String(Number(localStorage.getItem(PEND_KEY) || 0) + r.coins * (r.coinsX2 ? 2 : 1)));
+  return net.submitGhost(DAY, GEN_VERSION, rec, COUNTRY, PID).catch((e) => console.warn('Falha ao enviar fantasma', e));
+}
+async function sendDouble(r) {
+  if (r.doubleSent || !r.serverId) return;
+  r.doubleSent = true;
+  try { setCoins((await net.walletDouble(PID, r.serverId)).coins); }
+  catch (e) { console.warn('dobro não registrado', e); }
 }
 
 async function toMenu() {
@@ -761,7 +1022,7 @@ async function revive() {
   const from = cur === 'cont' ? 'offer' : 'result';
   state = 'ad'; show(null);
   let earned = false;
-  try { earned = await ads.showRewarded(fakeAd); } catch (e) { console.warn("vídeo falhou", e); }
+  try { earned = await withAdAudio(() => ads.showRewarded(fakeAd)); } catch (e) { console.warn("vídeo falhou", e); }
   noteAdShown();
   track('revive_ad', { earned, from, distance: run.distance, n: run.revives.length + 1 });
   if (!earned) {
@@ -791,11 +1052,14 @@ async function doubleCoins() {
   finalizeRun();
   state = 'ad'; show(null);
   let earned = false;
-  try { earned = await ads.showRewarded(fakeAd); } catch (e) { console.warn('vídeo falhou', e); }
+  try { earned = await withAdAudio(() => ads.showRewarded(fakeAd)); } catch (e) { console.warn('vídeo falhou', e); }
   noteAdShown();
   track('coins_double_ad', { earned, coins: run.coins });
   state = 'dead';
-  if (earned) { run.coinsX2 = true; addCoins(run.coins); sfx('record'); toast(t('Moedas dobradas! +{n}', { n: run.coins })); }
+  if (earned) {
+    run.coinsX2 = true; addCoins(run.coins); sfx('record'); toast(t('Moedas dobradas! +{n}', { n: run.coins }));
+    if (run.serverId) sendDouble(run);   // senão, vai junto quando a corrida terminar de chegar ao servidor
+  }
   show('over');
   paintCoins();
 }
@@ -830,6 +1094,8 @@ function share() {
   else navigator.clipboard?.writeText(text).then(() => toast(t('Copiado! Cole no WhatsApp 📋')), () => toast(text));
 }
 
+// anúncio tem som próprio: a música para enquanto ele passa
+async function withAdAudio(fn) { musicPause(true); try { return await fn(); } finally { musicPause(false); } }
 function fakeAd(seconds, why) {
   return new Promise((resolve) => {
     $('adWhy').textContent = why;
@@ -865,6 +1131,7 @@ function tick() {
   collectItems();
   for (const g of ghosts) {
     if (player.f <= GHOST_LAG) break;
+    if (g.rec.nick) leaderHist(g);
     if (g.step()) {
       ghostDeaths++;
       if (!g.show) continue;   // fantasma não desenhado: conta, mas não solta efeito
@@ -878,7 +1145,7 @@ function tick() {
   const m = meters(player.x), sc = m + run.xp;
   if (m >= lastMeter + 100) { lastMeter = m - (m % 100); banners.push({ kind: 'meter', text: `${lastMeter} m`, t: 0 }); sfx('meter'); }
   const ph = phaseIndex(player.x);
-  if (ph > curPhase) { curPhase = ph; banners.push({ kind: 'phase', text: t('Fase {n}', { n: ph + 1 }), sub: t(phaseOf(ph).name), t: 0 }); sfx('phase'); }
+  if (ph > curPhase) { curPhase = ph; banners.push({ kind: 'phase', text: t('Fase {n}', { n: ph + 1 }), sub: t(phaseOf(ph).name) + (cave.v >= 2 ? ' · ' + t(cave.styleAt(player.x).name) : ''), t: 0 }); sfx('phase'); }
   if (!recordShown && store.best >= 20 && sc > store.best) {
     recordShown = true;
     banners.push({ kind: 'record', text: t('Novo recorde!'), t: 0 });
@@ -925,8 +1192,14 @@ function collectItems() {
   }
 }
 
+// rastro dos fantasmas dos líderes (últimas posições)
+function leaderHist(g) {
+  (g.hist ||= []).push({ x: g.r.x, y: g.r.y });
+  if (g.hist.length > TRAIL_N) g.hist.shift();
+}
+
 // ---------- poderes ----------
-const SLOW_F = 120, MAG_F = 480, MAG_REACH = 130;
+const SLOW_F = 120;   // ímã: MAG_F e MAG_REACH vêm de verify.js (o servidor conta igual)
 const POWER_INFO = {
   slow: { name: 'CÂMERA LENTA', color: '#9fb4ff' },
   mini: { name: 'ENCOLHER', color: '#5cf0a8' },
@@ -1150,7 +1423,12 @@ function render() {
     for (const g of gl) {
       if (g.dead || g.gone || (!showcase && !g.show)) continue;
       if (g.r.x < camX - 40 || g.r.x > camX + vw + 40) continue;
-      ctx.globalAlpha = (showcase ? 0.55 : g.own ? 0.42 : 0.22) * gFade;
+      if (g.rec.nick) {
+        // líder da temporada: mais visível e com o rastro dele
+        ctx.globalAlpha = (showcase ? 0.75 : 0.5) * gFade;
+        if (g.hist) drawTrail(ctx, g.hist, g.rec.trail || 'luz', ghostColor(g.rec.skin, frameT), frameT, 0.82);
+        ctx.globalAlpha = (showcase ? 0.8 : 0.55) * gFade;
+      } else ctx.globalAlpha = (showcase ? 0.55 : g.own ? 0.42 : 0.22) * gFade;
       drawWispFast(g.r.x, g.r.y, ghostColor(g.rec.skin, frameT), g.r.vy, 0.82, g.r.f);
       if (g.own) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(g.r.x, g.r.y, R + 2, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
     }
@@ -1216,6 +1494,27 @@ function render() {
     ctx.fillStyle = p.color; ctx.fillText(p.text, px, py - 18 - p.t * 0.8);
   }
   ctx.globalAlpha = 1;
+  // nomes dos líderes da temporada sobre os fantasmas deles
+  if (gFade > 0) {
+    ctx.font = `600 12px ${BODY}`; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    // do 1º para baixo; um nome que encostaria em outro sobe uma linha ou fica de fora
+    const used = [];
+    const vis = gl.filter((g) => g.rec.nick && !g.dead && !g.gone && g.r.x > camX - 40 && g.r.x < camX + vw + 40)
+      .sort((a, b) => a.rec.seasonPos - b.rec.seasonPos);
+    for (const g of vis) {
+      const [lx, ly] = toScreen(g.r.x, g.r.y);
+      const sp = g.rec.seasonPos, mark = sp <= 3 ? SEASON_MARK[sp] : `${sp}º`, bd = badgeOf(g.rec.badge);
+      const txt = `${mark} ${bd ? bd + ' ' : ''}${g.rec.nick}`, w = ctx.measureText(txt).width + 6;
+      let y = ly - 20 * cam.s - 6;
+      const hit = (yy) => used.some((u) => Math.abs(u.x - lx) < (u.w + w) / 2 && Math.abs(u.y - yy) < 15);
+      if (hit(y)) { if (!hit(y - 15)) y -= 15; else if (!hit(y - 30)) y -= 30; else continue; }
+      used.push({ x: lx, y, w });
+      ctx.globalAlpha = 0.9 * gFade;
+      ctx.strokeStyle = 'rgba(20,12,38,.85)'; ctx.lineWidth = 3.5; ctx.strokeText(txt, lx, y);
+      ctx.fillStyle = g.rec.nameColor ? nameColorOf(g.rec.nameColor) : '#fff'; ctx.fillText(txt, lx, y);
+    }
+    ctx.globalAlpha = 1;
+  }
   if (!showcase && !run.crashed) drawYou(s);
   // vinheta
   const vg = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.35, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
@@ -1473,6 +1772,16 @@ function loop(now) {
   }
   particles = particles.filter((p) => p.life > 0);
   if (particles.length > 700) particles.splice(0, particles.length - 700);
+  if (soundReady) {
+    const gm = state === 'playing' || state === 'countdown' || state === 'armed' || state === 'dead';
+    musicUpdate({
+      mode: state === 'loading' || state === 'ad' ? 'off' : gm ? 'game' : 'menu',
+      intensity: player && gm ? Math.min(1, meters(player.x) / 1500) : 0,
+      key: player && gm ? phaseIndex(player.x) : 0,
+      slow: !!(run && run.slow > 0 && state === 'playing'),
+      duck: state === 'dead',
+    });
+  }
   if (player) {
     // na câmera lenta a simulação anda menos de um passo por quadro: desenha entre os dois últimos passos
     if (state === 'playing' && run.slow > 0 && player.px !== undefined) {
@@ -1511,13 +1820,26 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => { if (state === 'dead') finalizeRun(); });
 
 // som: o navegador só libera depois do primeiro toque; todo botão faz um clique
-document.addEventListener('pointerdown', unlock, { capture: true });
+let soundReady = false;   // o navegador só deixa tocar depois do primeiro toque
+document.addEventListener('pointerdown', () => { unlock(); soundReady = true; }, { capture: true });
 document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('button');
   if (b && b.id !== 'playBtn' && b.id !== 'againBtn') sfx('click');
 }, { capture: true });
-function paintMute() { $('muteBtn').classList.toggle('off', isMuted()); $('muteBtn').setAttribute('aria-label', isMuted() ? t('Ligar som') : t('Desligar som')); }
-$('muteBtn').onclick = (e) => { e.stopPropagation(); setMuted(!isMuted()); paintMute(); };
+// som: tudo ligado -> só efeitos (sem música) -> tudo desligado -> tudo ligado
+function paintMute() {
+  const b = $('muteBtn');
+  b.classList.toggle('off', isMuted()); b.classList.toggle('nomusic', !isMuted() && !musicOn());
+  b.setAttribute('aria-label', isMuted() ? t('Ligar som') : !musicOn() ? t('Desligar som') : t('Desligar música'));
+}
+$('muteBtn').onclick = (e) => {
+  e.stopPropagation();
+  if (isMuted()) { setMuted(false); setMusicOn(true); toast(t('Som e música ligados')); }
+  else if (musicOn()) { setMusicOn(false); toast(t('Música desligada (efeitos ligados)')); }
+  else { setMuted(true); toast(t('Som desligado')); }
+  track('sound_mode', { mode: isMuted() ? 'off' : musicOn() ? 'all' : 'sfx' });
+  paintMute();
+};
 paintMute();
 
 // em pé / deitado: troca só no menu (a câmera e os textos de controle acompanham)
@@ -1564,6 +1886,9 @@ $('contNo').onclick = () => declineRevive('button');
 $('menuBtn').onclick = toMenu;
 document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); go(b.dataset.go); }; });
 document.querySelectorAll('[data-back]').forEach((b) => { b.onclick = back; });
+document.querySelectorAll('#periodTabs .tab').forEach((b) => {
+  b.onclick = () => { rankPeriod = b.dataset.period; track('rank_tab', { period: rankPeriod }); loadRank(); };
+});
 document.querySelectorAll('.tab[data-scope]').forEach((t) => {
   t.onclick = () => {
     rankScope = t.dataset.scope;
@@ -1572,7 +1897,10 @@ document.querySelectorAll('.tab[data-scope]').forEach((t) => {
   };
 });
 
+const walletReady = syncWallet();
 renderSkins();
+setTimeout(checkPrizes, 2500);
+setTimeout(syncStyle, 4000);
 requestAnimationFrame(loop);
 initAnalytics({ lang: LANG, streak: streakInfo().current });
 load();

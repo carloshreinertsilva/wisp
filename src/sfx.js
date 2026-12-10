@@ -16,7 +16,10 @@ function ctx() {
 // o navegador só libera o som depois de um toque
 export function unlock() { if (!muted) ctx(); }
 export const isMuted = () => muted;
-export function setMuted(m) { muted = m; localStorage.setItem('fdd:mute', m ? '1' : '0'); if (!m) ctx(); }
+// para a música (src/music.js): o mesmo contexto de áudio e a saída geral
+export function audioOut() { return !muted && ctx() ? { ac, master } : null; }
+export function setMuted(m) { muted = m; localStorage.setItem('fdd:mute', m ? '1' : '0'); if (!m) ctx(); for (const f of muteListeners) f(m); }
+export const muteListeners = [];
 
 function tone(f0, f1, dur, { type = 'sine', vol = 0.15, at = 0, attack = 0.005 } = {}) {
   const a = ac, t = a.currentTime + at;
