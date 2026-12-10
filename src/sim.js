@@ -6,6 +6,7 @@ export const GEN_VERSION = 1;
 export const H = 600;          // altura do mundo
 export const SEG = 24;         // largura de cada segmento da caverna
 export const R = 11;           // raio do bonequinho
+const RADIUS = R;
 export const START_X = 200;
 export const FPS = 60;
 
@@ -108,7 +109,7 @@ export class Cave {
     return lo;
   }
 
-  hits(x, y) {
+  hits(x, y, R = RADIUS) {
     for (const sx of [x - R * 0.7, x, x + R * 0.7]) {
       if (y - R < this.topAt(sx) || y + R > this.botAt(sx)) return true;
     }
@@ -126,9 +127,12 @@ export class Cave {
 }
 
 export class Runner {
-  constructor(cave) {
+  // pw (opcional): os poderes do dia. Quem passa por um deles o pega; o "encolher" muda a colisão,
+  // por isso fica na simulação (o fantasma de quem pegou também encolhe na reprodução).
+  constructor(cave, pw = null) {
     this.cave = cave; this.f = 0; this.x = START_X; this.y = H / 2;
     this.vy = 0; this.hold = false; this.inv = 0;
+    this.pw = pw; this.pk = 0; this.mini = 0; this.ev = null; this.took = [];
   }
   speed() { return 4 + Math.min(4, (this.x - START_X) / 9000); }
   // avança um quadro; devolve true se bateu
@@ -137,8 +141,22 @@ export class Runner {
     this.y += this.vy;
     this.x += this.speed();
     this.f++;
+    this.ev = null;
+    if (this.mini > 0) this.mini--;
+    if (this.pw) this.grab();
     if (this.inv > 0) { this.inv--; return false; }
-    return this.cave.hits(this.x, this.y);
+    return this.cave.hits(this.x, this.y, this.mini > 0 ? R * MINI_K : R);
+  }
+  grab() {
+    const L = this.pw.list, reach = R + POWER_R;
+    this.pw.ensure(this.x + reach);
+    while (this.pk < L.length && L[this.pk].x < this.x - reach) this.pk++;
+    const p = L[this.pk];
+    if (!p || p.x > this.x + reach) return;
+    const dx = p.x - this.x, dy = p.y - this.y;
+    if (dx * dx + dy * dy > reach * reach) return;
+    this.ev = p.kind; this.took.push(this.pk); this.pk++;
+    if (p.kind === 'mini') this.mini = MINI_F;
   }
   revive() {
     this.y = (this.cave.topAt(this.x) + this.cave.botAt(this.x)) / 2;
@@ -148,8 +166,8 @@ export class Runner {
 
 // Reprodução de um fantasma: rec = {inputs:[quadros em que o toque mudou], revives:[quadros], death_frame}
 export class Ghost {
-  constructor(cave, rec) {
-    this.r = new Runner(cave); this.rec = rec; this.k = 0;
+  constructor(cave, rec, pw = null) {
+    this.r = new Runner(cave, pw); this.rec = rec; this.k = 0;
     this.dead = false; this.gone = false; this.invalid = false;
   }
   step() {
@@ -261,5 +279,44 @@ export class Items {
     const a = this.list; let lo = 0, hi = a.length;
     while (lo < hi) { const m = (lo + hi) >> 1; if (a[m].x < x0) lo = m + 1; else hi = m; }
     return lo;
+  }
+}
+
+// ---------- poderes ----------
+// Um poder especial a cada POWER_EVERY metros, sempre no mesmo lugar para todo mundo no dia.
+// slow: câmera lenta (só o relógio do jogo; a simulação não muda)
+// mini: encolhe o Wisp (cabe nas frestas) — muda a colisão, então é calculado aqui
+// magnet: ímã que puxa moedas e cristais (só a coleta, fora da simulação)
+export const POWER_EVERY = 500;
+export const POWER_R = 16;
+export const MINI_F = 360, MINI_K = 0.55;
+export const POWER_KINDS = ['slow', 'mini', 'magnet'];
+export class Powers {
+  constructor(cave, dayKey) {
+    this.cave = cave;
+    this.rng = mulberry32(hashStr(`wisp-poderes:v1:${dayKey}`));
+    this.list = []; this.k = 0; this.bag = [];
+  }
+  ensure(x) {
+    const r = this.rng, cv = this.cave;
+    for (;;) {
+      const px = START_X + (this.k + 1) * POWER_EVERY * 20;
+      if (px > x + 3000) break;
+      this.k++;
+      // sacola: os três tipos aparecem antes de qualquer um se repetir
+      if (!this.bag.length) { this.bag = POWER_KINDS.slice(); for (let i = 2; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; } }
+      const kind = this.bag.pop();
+      // um vão livre de obstáculos perto da marca, no meio da faixa livre
+      cv.ensure(Math.floor((px + 400) / SEG) + 16);
+      let x0 = px;
+      for (let k = cv.firstObsFrom(px - 80); k < cv.obs.length; k++) {
+        const o = cv.obs[k];
+        if (o.x > x0 + 80) break;
+        x0 = o.x + o.w + 90;
+      }
+      let t = cv.topAt(x0), b = cv.botAt(x0);
+      const f = 0.3 + r() * 0.4;
+      this.list.push({ x: x0, y: t + (b - t) * f, kind, i: this.k });
+    }
   }
 }

@@ -1,6 +1,7 @@
 import { CONFIG } from '../config.js';
 import {
   Cave, Runner, Ghost, makeBot, meters, GEN_VERSION, H, SEG, R, START_X, FPS, hashStr, Items, ITEM_XP, ITEM_R,
+  Powers, POWER_R, MINI_F, MINI_K,
 } from './sim.js';
 import * as net from './net.js';
 import * as ads from './ads.js';
@@ -40,18 +41,127 @@ const DAY_NUM = Math.round((Date.parse(DAY + 'T00:00:00Z') - Date.parse(LAUNCH +
 const COUNTRY = ((navigator.language || '').split('-')[1] || '').toUpperCase() || null;
 
 // ---------- skins ----------
+// price 0 = de graça. As compradas ficam em fdd:owned:<id> (mesma chave das antigas premium).
+// A skin vai junto com o fantasma para o servidor (só letras minúsculas); quem tiver uma versão
+// antiga do app vê uma skin desconhecida como Clássico.
 const SKINS = [
-  { id: 'classico', name: 'Clássico', color: '#e8f4ff' },
-  { id: 'lava', name: 'Lava', color: '#ff7a3d' },
-  { id: 'limo', name: 'Limo', color: '#7ee35a' },
-  { id: 'neon', name: 'Neon', color: '#ff4fd8' },
-  { id: 'ouro', name: 'Ouro', color: '#ffd34d', premium: true },
-  { id: 'arco', name: 'Arco-íris', color: 'rainbow', premium: true },
+  { id: 'classico', name: 'Clássico', color: '#e8f4ff', price: 0 },
+  { id: 'lava', name: 'Lava', color: '#ff7a3d', price: 0 },
+  { id: 'limo', name: 'Limo', color: '#7ee35a', price: 0 },
+  { id: 'neon', name: 'Neon', color: '#ff4fd8', price: 0 },
+  { id: 'gelo', name: 'Gelo', color: '#8fe3ff', price: 150 },
+  { id: 'rubi', name: 'Rubi', color: '#ff3d5e', price: 150 },
+  { id: 'ametista', name: 'Ametista', color: '#a77bff', price: 250 },
+  { id: 'ouro', name: 'Ouro', color: '#ffd34d', price: 400 },
+  { id: 'brasa', name: 'Brasa', color: 'ember', price: 600 },
+  { id: 'aurora', name: 'Aurora', color: 'aurora', price: 900 },
+  { id: 'arco', name: 'Arco-íris', color: 'rainbow', price: 1200 },
 ];
 const skinById = Object.fromEntries(SKINS.map((s) => [s.id, s]));
+// cores animadas; q = passo do tom (os fantasmas usam passos maiores, para caber no cache de desenhos)
+function animColor(c, t, q = 1) {
+  const h = (v) => Math.round(v / q) * q;
+  if (c === 'rainbow') return `hsl(${h((t * 3) % 360)} 90% 65%)`;
+  if (c === 'aurora') return `hsl(${h(225 + 75 * Math.sin(t / 45))} 85% 68%)`;
+  if (c === 'ember') return `hsl(${h(18 + 16 * Math.sin(t / 7))} 100% ${58 + Math.round(6 * Math.sin(t / 3))}%)`;
+  return c;
+}
 function skinColor(id, t) {
   const s = skinById[id] || SKINS[0];
-  return s.color === 'rainbow' ? `hsl(${(t * 3) % 360} 90% 65%)` : s.color;
+  return animColor(s.color, t);
+}
+function swatchBg(c) {
+  if (c === 'rainbow') return 'conic-gradient(#ff5a5a,#ffd34d,#7ee35a,#4fc3ff,#b36bff,#ff5a5a)';
+  if (c === 'aurora') return 'linear-gradient(135deg,#5cf0c8,#7b8bff 55%,#e07bff)';
+  if (c === 'ember') return 'radial-gradient(circle at 40% 35%,#fff2a8,#ff7a3d 45%,#c4261d)';
+  return c;
+}
+// rastros: só aparecem no seu Wisp (por enquanto não vão para o servidor)
+const TRAILS = [
+  { id: 'luz', name: 'Luz', price: 0 },
+  { id: 'faisca', name: 'Faíscas', price: 150 },
+  { id: 'bolhas', name: 'Bolhas', price: 250 },
+  { id: 'estrelas', name: 'Estrelas', price: 400 },
+  { id: 'fogo', name: 'Fogo', price: 600 },
+  { id: 'arco', name: 'Arco-íris', price: 900 },
+  { id: 'cometa', name: 'Cometa', price: 1300 },
+];
+const trailById = Object.fromEntries(TRAILS.map((s) => [s.id, s]));
+const TRAIL_N = 28;
+const ownKey = (kind, id) => (kind === 'skin' ? 'fdd:owned:' : 'fdd:owned:rastro:') + id;
+function owned(kind, id) {
+  const it = (kind === 'skin' ? skinById : trailById)[id];
+  return !!it && (it.price === 0 || !!localStorage.getItem(ownKey(kind, id)));
+}
+let trailId = localStorage.getItem('fdd:rastro') || 'luz';
+if (!owned('trail', trailId)) trailId = 'luz';
+
+// desenha o rastro a partir das últimas posições (pts, do mais velho ao mais novo); k = escala do Wisp
+function drawTrail(g, pts, id, col, t, k = 1) {
+  const n = pts.length;
+  if (!n) return;
+  const rnd = (i) => { const v = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return v - Math.floor(v); };
+  g.save();
+  if (id === 'cometa') {
+    g.lineCap = 'round';
+    for (let i = 1; i < n; i++) {
+      const tt = i / n;
+      g.globalAlpha = 0.55 * tt; g.strokeStyle = col; g.lineWidth = R * 1.7 * tt * k;
+      g.beginPath(); g.moveTo(pts[i - 1].x, pts[i - 1].y); g.lineTo(pts[i].x, pts[i].y); g.stroke();
+      g.globalAlpha = 0.7 * tt; g.strokeStyle = '#fff'; g.lineWidth = R * 0.6 * tt * k;
+      g.beginPath(); g.moveTo(pts[i - 1].x, pts[i - 1].y); g.lineTo(pts[i].x, pts[i].y); g.stroke();
+    }
+  } else if (id === 'fogo') {
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < n; i++) {
+      const tt = (i + 1) / n, fl = Math.sin(t * 0.6 + i * 1.7) * 3 * (1 - tt);
+      g.globalAlpha = 0.45 * tt;
+      g.fillStyle = tt > 0.75 ? '#fff2a8' : tt > 0.4 ? '#ff9a3d' : '#ff3d3d';
+      g.beginPath(); g.arc(pts[i].x, pts[i].y + fl, R * (0.2 + 0.8 * tt) * k, 0, 7); g.fill();
+    }
+  } else if (id === 'arco') {
+    for (let i = 0; i < n; i++) {
+      const tt = (i + 1) / n;
+      g.globalAlpha = 0.5 * tt; g.fillStyle = `hsl(${(i * 14 + t * 4) % 360} 95% 62%)`;
+      g.beginPath(); g.arc(pts[i].x, pts[i].y, R * (0.25 + 0.6 * tt) * k, 0, 7); g.fill();
+    }
+  } else {
+    // luz (padrão) e a base dos outros
+    const m = Math.min(16, n), base = id === 'luz' ? 0.22 : 0.13;
+    for (let i = n - m; i < n; i++) {
+      const tt = (i - (n - m) + 1) / m;
+      g.globalAlpha = base * tt; g.fillStyle = col;
+      g.beginPath(); g.arc(pts[i].x, pts[i].y, R * (0.3 + 0.55 * tt) * k, 0, 7); g.fill();
+    }
+    if (id === 'faisca') {
+      g.lineCap = 'round'; g.lineWidth = 1.6;
+      for (let i = 0; i < n; i += 2) {
+        const tt = (i + 1) / n, seed = i + Math.floor(t / 4) * 31, s = (1.5 + 3.5 * tt) * k;
+        const x = pts[i].x + (rnd(seed) - 0.5) * 14, y = pts[i].y + (rnd(seed + 7) - 0.5) * 18;
+        g.globalAlpha = 0.9 * tt; g.strokeStyle = i % 4 ? '#fff' : col;
+        g.beginPath(); g.moveTo(x - s, y); g.lineTo(x + s, y); g.moveTo(x, y - s); g.lineTo(x, y + s); g.stroke();
+      }
+    } else if (id === 'bolhas') {
+      g.lineWidth = 1.6;
+      for (let i = 0; i < n; i += 3) {
+        const tt = (i + 1) / n, off = Math.sin(i * 0.9 + t / 9) * 6;
+        g.globalAlpha = 0.75 * tt; g.strokeStyle = '#dff8ff';
+        g.beginPath(); g.arc(pts[i].x, pts[i].y + off, (2 + 6 * (1 - tt)) * k, 0, 7); g.stroke();
+      }
+    } else if (id === 'estrelas') {
+      for (let i = 1; i < n; i += 4) {
+        const tt = (i + 1) / n, s = (2.5 + 4 * tt) * k, rot = t / 12 + i;
+        g.globalAlpha = 0.95 * tt; g.fillStyle = i % 8 === 1 ? '#fff3a0' : col;
+        g.beginPath();
+        for (let j = 0; j < 10; j++) {
+          const a = rot + (j * Math.PI) / 5, r = j % 2 ? s * 0.45 : s;
+          g.lineTo(pts[i].x + Math.cos(a) * r, pts[i].y + Math.sin(a) * r);
+        }
+        g.closePath(); g.fill();
+      }
+    }
+  }
+  g.restore();
 }
 
 // ---------- armazenamento local ----------
@@ -72,7 +182,7 @@ let nick = localStorage.getItem('fdd:nick') || '';
 // moedas juntadas nas cavernas (gastas na loja)
 let coins = Number(localStorage.getItem('fdd:coins') || 0);
 const addCoins = (n) => { coins += n; localStorage.setItem('fdd:coins', String(coins)); };
-if (skinById[skin]?.premium && !localStorage.getItem('fdd:owned:' + skin)) skin = 'classico';
+if (!owned('skin', skin)) skin = 'classico';
 
 // ---------- elementos ----------
 const $ = (id) => document.getElementById(id);
@@ -97,6 +207,7 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add
 // ---------- estado ----------
 const cave = new Cave(DAY);
 const items = new Items(cave, DAY);   // moedas e cristais de XP do dia
+const powers = new Powers(cave, DAY); // poderes especiais do dia
 let pool = [];          // registros de fantasmas (outros jogadores / bots)
 let ghosts = [];        // Ghost em reprodução nesta partida
 let player, run, state = 'loading', countdownT = 0, sessionPlays = 0;
@@ -106,12 +217,12 @@ const input = { down: false };
 let introRuns = Number(localStorage.getItem('fdd:intro') || 0);
 
 function newRun() {
-  player = new Runner(cave);
-  run = { inputs: [], revives: [], death_frame: 0, distance: 0, skin, finalized: false, xp: 0, coins: 0, got: new Set() };
+  player = new Runner(cave, powers);
+  run = { inputs: [], revives: [], death_frame: 0, distance: 0, skin, finalized: false, xp: 0, coins: 0, got: new Set(), slow: 0, mag: 0, powers: 0 };
   const own = store.runs.slice(-5).map((r) => ({ ...r, own: true }));
   const list = pool.slice(0, CONFIG.ghostLimit).concat(own);
   // todos são simulados (contagem e estatística), mas só uma amostra é desenhada: as suas sempre aparecem
-  ghosts = list.map((rec, i) => { const g = new Ghost(cave, rec); g.own = !!rec.own; g.show = g.own || i < DRAW_GHOSTS; return g; });
+  ghosts = list.map((rec, i) => { const g = new Ghost(cave, rec, powers); g.own = !!rec.own; g.show = g.own || i < DRAW_GHOSTS; return g; });
   particles = []; deathMarks = []; shake = 0; trail = []; resetFx();
 }
 
@@ -119,7 +230,7 @@ function newRun() {
 let attract = null;
 function resetAttract() {
   const recs = pool.slice(0, MENU_GHOSTS);
-  attract = { ghosts: recs.map((rec) => new Ghost(cave, rec)), camX: START_X, camY: H / 2, marks: [], wait: 0 };
+  attract = { ghosts: recs.map((rec) => new Ghost(cave, rec, powers)), camX: START_X, camY: H / 2, marks: [], wait: 0 };
 }
 function stepAttract() {
   if (!attract) return;
@@ -184,31 +295,105 @@ function updateBest() {
   $('streakNum').textContent = st.current;
 }
 
-// ---------- seletor de skins ----------
+// ---------- loja ----------
+// Toque num item para ver na prévia; o botão embaixo usa ou compra.
+let shopTab = 'skins', shopSel = null;
+const SHOP_AD_COINS = 30, SHOP_AD_MAX = 3;
+const shopAdKey = () => `fdd:shopad:${DAY}`;
 function renderSkins() {
+  const list = shopTab === 'skins' ? SKINS : TRAILS, kind = shopTab === 'skins' ? 'skin' : 'trail';
+  const using = kind === 'skin' ? skin : trailId;
+  if (!shopSel || shopSel.kind !== kind) shopSel = { kind, id: using };
+  for (const b of document.querySelectorAll('#shopTabs .tab')) b.classList.toggle('sel', b.dataset.tab === shopTab);
+  $('shopCoins').textContent = coins;
   const box = $('skins'); box.innerHTML = '';
-  for (const s of SKINS) {
+  for (const s of list) {
+    const wrap = document.createElement('div'); wrap.className = 'item';
     const b = document.createElement('button');
-    b.className = 'skin' + (s.id === skin ? ' sel' : '');
+    b.className = 'skin' + (s.id === shopSel.id ? ' sel' : '') + (kind === 'trail' ? ' trailsw' : '');
     b.title = t(s.name);
-    b.style.background = s.color === 'rainbow'
-      ? 'conic-gradient(#ff5a5a,#ffd34d,#7ee35a,#4fc3ff,#b36bff,#ff5a5a)' : s.color;
-    if (s.premium && !localStorage.getItem('fdd:owned:' + s.id)) {
-      const l = document.createElement('span'); l.className = 'lock'; l.textContent = '🔒'; b.appendChild(l);
+    if (kind === 'skin') b.style.background = swatchBg(s.color);
+    else {
+      const c = document.createElement('canvas'); c.width = 92; c.height = 92; b.appendChild(c);
+      const g = c.getContext('2d'); g.scale(2, 2);
+      const pts = []; for (let i = 0; i < TRAIL_N; i++) pts.push({ x: 2 + i * 1.3, y: 23 + Math.sin(i / 4) * 6 });
+      drawTrail(g, pts, s.id, skinColor(skin, 0), 40, 0.75);
     }
-    b.onclick = (e) => {
-      e.stopPropagation();
-      if (s.premium && !localStorage.getItem('fdd:owned:' + s.id)) {
-        track('skin_locked_tap', { skin: s.id });
-        toast(t('{skin}: em breve na loja — seu fantasma vai brilhar para todo mundo ✨', { skin: t(s.name) }));
-        return;
-      }
-      if (s.id !== skin) track('skin_select', { skin: s.id });
-      skin = s.id; localStorage.setItem('fdd:skin', skin); if (run) run.skin = skin; renderSkins();
-    };
-    box.appendChild(b);
+    const tag = document.createElement('span'); tag.className = 'price';
+    if (s.id === using) tag.textContent = '✓';
+    else if (owned(kind, s.id)) tag.textContent = '';
+    else { tag.innerHTML = `<i class="coin"></i>${s.price}`; if (coins < s.price) tag.classList.add('poor'); }
+    b.onclick = (e) => { e.stopPropagation(); shopSel = { kind, id: s.id }; track('shop_view', { kind, id: s.id }); renderSkins(); };
+    wrap.append(b, tag); box.appendChild(wrap);
   }
-  $('skinName').textContent = t('Usando: {skin}', { skin: t(skinById[skin].name) });
+  // linha de compra
+  const it = (kind === 'skin' ? skinById : trailById)[shopSel.id];
+  const btn = $('buyBtn'), has = owned(kind, it.id);
+  $('skinName').textContent = t(it.name);
+  btn.disabled = false; btn.className = 'buy';
+  if (it.id === using) { btn.textContent = t('Em uso'); btn.disabled = true; }
+  else if (has) btn.textContent = t('Usar');
+  else if (coins >= it.price) { btn.textContent = t('Comprar · {n} moedas', { n: it.price }); btn.className = 'buy gold'; }
+  else { btn.textContent = t('Faltam {n} moedas', { n: it.price - coins }); btn.disabled = true; }
+  $('shopNote').textContent = kind === 'skin'
+    ? t('Sua skin aparece no seu fantasma para todo mundo que joga depois de você.')
+    : t('O rastro aparece atrás do seu Wisp enquanto você joga.');
+  // vídeo por moedas (poucas vezes por dia)
+  const used = Number(localStorage.getItem(shopAdKey()) || 0);
+  $('shopAdBtn').hidden = !ads.rewardedAvailable() || used >= SHOP_AD_MAX;
+  $('shopAdBtn').textContent = t('▶ +{n} moedas (vídeo) · {l}/{m}', { n: SHOP_AD_COINS, l: SHOP_AD_MAX - used, m: SHOP_AD_MAX });
+  startShopPreview();
+}
+function shopBuyOrUse() {
+  const kind = shopSel.kind, it = (kind === 'skin' ? skinById : trailById)[shopSel.id];
+  if (!owned(kind, it.id)) {
+    if (coins < it.price) return;
+    addCoins(-it.price);
+    localStorage.setItem(ownKey(kind, it.id), '1');
+    track('shop_buy', { kind, id: it.id, price: it.price, coins_left: coins });
+    sfx('record');
+    toast(t('{item} é seu! ✨', { item: t(it.name) }));
+  } else track(kind === 'skin' ? 'skin_select' : 'trail_select', { [kind]: it.id });
+  if (kind === 'skin') { skin = it.id; localStorage.setItem('fdd:skin', skin); if (run && !run.finalized && state !== 'playing') run.skin = skin; }
+  else { trailId = it.id; localStorage.setItem('fdd:rastro', trailId); }
+  renderSkins();
+}
+async function shopAd() {
+  const used = Number(localStorage.getItem(shopAdKey()) || 0);
+  if (used >= SHOP_AD_MAX || !ads.rewardedAvailable()) return;
+  show(null);
+  let earned = false;
+  try { earned = await ads.showRewarded(fakeAd); } catch (e) { console.warn('vídeo falhou', e); }
+  noteAdShown();
+  track('shop_coins_ad', { earned });
+  if (earned) { localStorage.setItem(shopAdKey(), String(used + 1)); addCoins(SHOP_AD_COINS); sfx('coin'); toast(t('+{n} moedas!', { n: SHOP_AD_COINS })); }
+  show('skinsScr'); renderSkins();
+}
+// prévia animada: o Wisp voando com a skin e o rastro escolhidos
+let previewOn = false;
+function startShopPreview() {
+  if (previewOn) return;
+  previewOn = true;
+  const c = $('shopPrev'), g = c.getContext('2d'), pts = [];
+  let t0 = 0;
+  const step = () => {
+    if (cur !== 'skinsScr') { previewOn = false; return; }
+    const W = c.clientWidth, Hh = c.clientHeight, k = Math.min(2, window.devicePixelRatio || 1);
+    if (c.width !== Math.round(W * k)) { c.width = Math.round(W * k); c.height = Math.round(Hh * k); }
+    g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, Hh);
+    t0++;
+    const sk = shopSel && shopSel.kind === 'skin' ? shopSel.id : skin;
+    const tr = shopSel && shopSel.kind === 'trail' ? shopSel.id : trailId;
+    const col = skinColor(sk, t0), sc = 1.7, cx = W * 0.62, cy = Hh / 2 + Math.sin(t0 / 22) * Hh * 0.22;
+    // o mundo anda para a esquerda: os pontos antigos escorregam
+    for (const p of pts) p.x -= 3.2;
+    pts.push({ x: cx / sc, y: cy / sc }); if (pts.length > TRAIL_N) pts.shift();
+    g.save(); g.scale(sc, sc); drawTrail(g, pts, tr, col, t0, 1); g.restore();
+    const vy = Math.cos(t0 / 22) * 2.5;
+    drawWisp(cx, cy, col, vy, true, sc, t0, g);
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 // ---------- ranking ----------
@@ -668,8 +853,14 @@ function tick() {
     run.inputs.push(player.f); player.hold = input.down;
     if (input.down) sfx('tap', 90);
   }
+  // posições do quadro anterior (para suavizar o desenho na câmera lenta)
+  player.px = player.x; player.py = player.y;
+  for (const g of ghosts) { g.r.px = g.r.x; g.r.py = g.r.y; }
   const hit = player.step();
-  trail.push({ x: player.x, y: player.y }); if (trail.length > 16) trail.shift();
+  if (run.slow > 0) run.slow--;
+  if (run.mag > 0) run.mag--;
+  if (player.ev) gotPower(player.ev);
+  trail.push({ x: player.x, y: player.y }); if (trail.length > TRAIL_N) trail.shift();
   if (frameT % 3 === 0) spark(player.x - R, player.y + (Math.random() - 0.5) * R, skinColor(skin, frameT));
   collectItems();
   for (const g of ghosts) {
@@ -711,7 +902,7 @@ function tick() {
 // moedas e cristais que o jogador encosta
 function collectItems() {
   items.ensure(player.x + 2400);
-  const reach = R + ITEM_R, L = items.list;
+  const reach = run.mag > 0 ? MAG_REACH : (player.mini > 0 ? R * MINI_K : R) + ITEM_R, L = items.list;
   for (let k = items.from(player.x - reach); k < L.length; k++) {
     const it = L[k];
     if (it.x > player.x + reach) break;
@@ -719,6 +910,8 @@ function collectItems() {
     const dx = it.x - player.x, dy = it.y - player.y;
     if (dx * dx + dy * dy > reach * reach) continue;
     run.got.add(k);
+    // com o ímã, o item voa até o jogador antes de estourar
+    if (run.mag > 0 && dx * dx + dy * dy > (R + ITEM_R) ** 2) particles.push({ kind: 'fly', item: it.kind, x: it.x, y: it.y, life: 14, max: 14, alpha: 1 });
     if (it.kind === 'xp') {
       run.xp += ITEM_XP;
       burst(it.x, it.y, '#7af0ff', 14, 3, 0.9);
@@ -730,6 +923,92 @@ function collectItems() {
       sfx('coin', 40);
     }
   }
+}
+
+// ---------- poderes ----------
+const SLOW_F = 120, MAG_F = 480, MAG_REACH = 130;
+const POWER_INFO = {
+  slow: { name: 'CÂMERA LENTA', color: '#9fb4ff' },
+  mini: { name: 'ENCOLHER', color: '#5cf0a8' },
+  magnet: { name: 'ÍMÃ', color: '#ff6b6b' },
+};
+function gotPower(kind) {
+  run.powers++;
+  const info = POWER_INFO[kind];
+  if (kind === 'slow') run.slow = SLOW_F;
+  if (kind === 'magnet') run.mag = MAG_F;
+  burst(player.x, player.y, info.color, 26, 4, 1);
+  particles.push({ kind: 'ring', x: player.x, y: player.y, r: 10, life: 24, max: 24, color: info.color, alpha: 1 });
+  banners.push({ kind: 'power', text: t(info.name), color: info.color, t: 0 });
+  flash = 0.35; shake = Math.max(shake, 4);
+  sfx('record');
+  track('power_get', { kind, distance: meters(player.x) });
+}
+// poder ativo agora (para a barra na tela): [tipo, fração que falta]
+function activePower() {
+  if (run.slow > 0) return ['slow', run.slow / SLOW_F];
+  if (player.mini > 0) return ['mini', player.mini / MINI_F];
+  if (run.mag > 0) return ['magnet', run.mag / MAG_F];
+  return null;
+}
+// velocidade do relógio do jogo: cai para ~45% na câmera lenta, entrando e saindo suave
+function timeScale() {
+  if (!run || run.slow <= 0 || state !== 'playing') return 1;
+  const k = Math.min(1, (SLOW_F - run.slow) / 12, run.slow / 24);
+  return 1 - 0.55 * k;
+}
+function drawPowerOrb(p) {
+  const info = POWER_INFO[p.kind], g = ctx, pulse = 1 + Math.sin(frameT / 7) * 0.08;
+  g.save(); g.translate(p.x, p.y);
+  if (VERT) g.rotate(-Math.PI / 2);   // ícone sempre de pé na tela
+  g.scale(pulse, pulse);
+  const halo = g.createRadialGradient(0, 0, 4, 0, 0, 34);
+  halo.addColorStop(0, info.color); halo.addColorStop(1, 'rgba(0,0,0,0)');
+  g.globalAlpha = 0.55; g.fillStyle = halo; g.beginPath(); g.arc(0, 0, 34, 0, 7); g.fill(); g.globalAlpha = 1;
+  g.rotate(frameT / 40);
+  g.strokeStyle = '#fff'; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); g.arc(0, 0, POWER_R + 4, 0, 7); g.stroke(); g.setLineDash([]);
+  g.rotate(-frameT / 40);
+  g.fillStyle = info.color; g.strokeStyle = '#1a1230'; g.lineWidth = 3;
+  g.beginPath(); g.arc(0, 0, POWER_R, 0, 7); g.fill(); g.stroke();
+  drawPowerIcon(g, p.kind, 1);
+  g.restore();
+}
+// ícones desenhados à mão (iguais em qualquer aparelho)
+function drawPowerIcon(g, kind, k) {
+  g.save(); g.scale(k, k);
+  g.strokeStyle = '#1a1230'; g.fillStyle = '#fff'; g.lineWidth = 2.4; g.lineCap = 'round'; g.lineJoin = 'round';
+  if (kind === 'slow') {
+    // ampulheta
+    g.beginPath(); g.moveTo(-6, -8); g.lineTo(6, -8); g.lineTo(0, 0); g.lineTo(6, 8); g.lineTo(-6, 8); g.lineTo(0, 0); g.closePath(); g.fill(); g.stroke();
+  } else if (kind === 'mini') {
+    // setas para dentro
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * 9, 0); g.lineTo(s * 2, 0); g.moveTo(s * 5, -4); g.lineTo(s * 2, 0); g.lineTo(s * 5, 4); g.stroke(); }
+    g.beginPath(); g.arc(0, 0, 1.6, 0, 7); g.fill();
+  } else {
+    // ímã em U
+    g.lineWidth = 6; g.strokeStyle = '#1a1230'; g.beginPath(); g.arc(0, -1, 5.5, Math.PI, 0, true); g.lineTo(5.5, -7); g.moveTo(-5.5, -1); g.lineTo(-5.5, -7); g.stroke();
+    g.lineWidth = 3; g.strokeStyle = '#fff'; g.beginPath(); g.arc(0, -1, 5.5, Math.PI, 0, true); g.lineTo(5.5, -7); g.moveTo(-5.5, -1); g.lineTo(-5.5, -7); g.stroke();
+  }
+  g.restore();
+}
+// barra do poder ativo, embaixo dos contadores
+function hudPower(cx, y) {
+  const a = run && !run.crashed && activePower();
+  if (!a) return;
+  const [kind, f] = a, info = POWER_INFO[kind], w = 150;
+  ctx.save();
+  ctx.translate(cx - w / 2 - 6, y); drawPowerIconBadge(kind, info.color); ctx.restore();
+  ctx.fillStyle = 'rgba(20,12,38,.75)'; roundRect(cx - w / 2 + 12, y - 5, w, 10, 5); ctx.fill();
+  ctx.fillStyle = info.color; roundRect(cx - w / 2 + 12, y - 5, Math.max(10, w * f), 10, 5); ctx.fill();
+}
+function drawPowerIconBadge(kind, color) {
+  ctx.fillStyle = color; ctx.strokeStyle = '#1a1230'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.fill(); ctx.stroke();
+  drawPowerIcon(ctx, kind, 0.75);
+}
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
 function burst(x, y, color, n, sp, alpha = 1) {
@@ -856,6 +1135,15 @@ function render() {
     if (it.kind === 'xp') drawGem(it.x, it.y + Math.sin(frameT / 14 + it.x) * 2);
     else drawCoin(it.x, it.y, Math.cos(frameT / 9 + it.x * 0.05));
   }
+  // poderes especiais
+  powers.ensure(camX + vw + 60);
+  for (let k = 0; k < powers.list.length; k++) {
+    const p = powers.list[k];
+    if (p.x < camX - 60) continue;
+    if (p.x > camX + vw + 60) break;
+    if (!showcase && player.took.includes(k)) continue;
+    drawPowerOrb(p);
+  }
 
   // fantasmas vivos: menores, sem contorno e translúcidos, para o jogador se destacar
   if (gFade > 0) {
@@ -872,17 +1160,19 @@ function render() {
   // jogador: rastro de luz, auréola e contorno
   if (!showcase && !run.crashed) {
     const col = skinColor(skin, frameT);
-    for (let i = 0; i < trail.length; i++) {
-      const t = (i + 1) / trail.length;
-      ctx.globalAlpha = 0.22 * t; ctx.fillStyle = col;
-      ctx.beginPath(); ctx.arc(trail[i].x, trail[i].y, R * (0.3 + 0.55 * t), 0, 7); ctx.fill();
-    }
+    // encolhido: diminui rápido e volta piscando no fim
+    const mk = player.mini > 0 ? (player.mini < 50 && Math.floor(frameT / 5) % 2 ? 0.8 : MINI_K + 0.1) : 1;
+    drawTrail(ctx, trail, trailId, col, frameT, mk);
     ctx.globalAlpha = 1;
+    if (run.mag > 0) {
+      ctx.strokeStyle = 'rgba(255,107,107,.35)'; ctx.lineWidth = 2; ctx.setLineDash([4, 6]);
+      ctx.beginPath(); ctx.arc(player.x, player.y, MAG_REACH * (0.55 + 0.45 * ((frameT % 40) / 40)), 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    }
     const halo = ctx.createRadialGradient(player.x, player.y, R * 0.6, player.x, player.y, R * 3.4);
-    halo.addColorStop(0, 'rgba(255,255,255,.34)'); halo.addColorStop(1, 'rgba(255,255,255,0)');
+    halo.addColorStop(0, player.mini > 0 ? 'rgba(92,240,168,.45)' : 'rgba(255,255,255,.34)'); halo.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(player.x, player.y, R * 3.4, 0, 7); ctx.fill();
     const blink = player.inv > 0 && Math.floor(frameT / 4) % 2;
-    if (!blink) drawWisp(player.x, player.y, col, player.vy, true, 1, frameT);
+    if (!blink) drawWisp(player.x, player.y, col, player.vy, true, mk, frameT);
   }
 
   // partículas
@@ -898,6 +1188,9 @@ function render() {
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.stroke();
     } else if (p.kind === 'confetti') {
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillRect(-p.size / 2, -p.size, p.size, p.size * 2); ctx.restore();
+    } else if (p.kind === 'fly') {
+      ctx.globalAlpha = 1;
+      if (p.item === 'xp') drawGem(p.x, p.y, 0.8); else drawCoin(p.x, p.y, 1, 0.8);
     } else {
       ctx.beginPath(); ctx.arc(p.x, p.y, p.size || 2, 0, 7); ctx.fill();
     }
@@ -945,6 +1238,7 @@ function render() {
     ctx.fillStyle = live && !live.few ? '#b8ffdc' : 'rgba(255,255,255,.85)';
     ctx.fillText(sub, cw / 2, top + 69);
     hudCounts(cw / 2, top + 94);
+    hudPower(cw / 2, top + 118);
   }
   drawBanners(top);
   if (state === 'armed') {
@@ -1018,15 +1312,15 @@ function drawBanners(top) {
     ctx.globalAlpha = 1 - pout;
     ctx.textAlign = 'center';
     if (short(b)) {
-      ctx.translate(cw / 2, top + (b.kind === 'pct' ? 160 : 130) - pout * 10); ctx.scale(pop, pop);
+      ctx.translate(cw / 2, top + (b.kind === 'pct' ? 180 : 152) - pout * 10); ctx.scale(pop, pop);
       ctx.font = `22px ${DISPLAY}`; ctx.fillStyle = b.kind === 'pct' ? '#5cf0a8' : '#ffd34d';
       ctx.strokeStyle = '#1a1230'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
       ctx.strokeText(b.text, 0, 0); ctx.fillText(b.text, 0, 0);
     } else {
-      ctx.translate(cw / 2, VERT ? ch * 0.42 : ch * 0.3); ctx.scale(pop, pop);
-      const col = b.kind === 'record' ? '#ffd34d' : '#fff';
+      ctx.translate(cw / 2, (VERT ? ch * 0.42 : ch * 0.3) + (b.kind === 'power' ? 78 : 0)); ctx.scale(pop, pop);
+      const col = b.kind === 'record' ? '#ffd34d' : b.kind === 'power' ? b.color : '#fff';
       ctx.font = `44px ${DISPLAY}`; ctx.lineJoin = 'round';
-      ctx.fillStyle = b.kind === 'record' ? '#d9a514' : '#4f37c4'; ctx.fillText(b.text, 0, 4);
+      ctx.fillStyle = b.kind === 'record' ? '#d9a514' : b.kind === 'power' ? '#1a1230' : '#4f37c4'; ctx.fillText(b.text, 0, 4);
       ctx.strokeStyle = '#1a1230'; ctx.lineWidth = 7; ctx.strokeText(b.text, 0, 0);
       ctx.fillStyle = col; ctx.fillText(b.text, 0, 0);
       if (b.sub) { ctx.font = `600 17px ${BODY}`; ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillText(b.sub, 0, 30); }
@@ -1138,7 +1432,7 @@ function wispSprite(color, scale, phase) {
 // cor do fantasma: o arco-íris anda em 12 tons, para caber no cache
 function ghostColor(id, t) {
   const s = skinById[id] || SKINS[0];
-  return s.color === 'rainbow' ? `hsl(${Math.round(((t * 3) % 360) / 30) * 30} 90% 65%)` : s.color;
+  return animColor(s.color, t, 30);
 }
 function drawWispFast(x, y, color, vy, scale, t) {
   const phase = Math.floor(((t / 5) / (Math.PI * 2)) * TAIL_PHASES) % TAIL_PHASES;
@@ -1157,7 +1451,7 @@ function loop(now) {
   const dt = Math.min(100, now - last); last = now;
   frameT++;
   if (DEBUG && window.__paused) { acc = 0; } else if (state === 'playing') {
-    acc += dt;
+    acc += dt * timeScale();
     while (acc >= STEP) { tick(); acc -= STEP; if (state !== 'playing') { acc = 0; break; } }
   } else if (state === 'countdown') {
     const before = Math.ceil(countdownT / 30);
@@ -1169,6 +1463,7 @@ function loop(now) {
     while (acc >= STEP) { stepAttract(); acc -= STEP; }
   }
   for (const p of particles) {
+    if (p.kind === 'fly') { p.life--; const k = 1 - p.life / p.max; p.x += (player.x - p.x) * (0.25 + 0.5 * k); p.y += (player.y - p.y) * (0.25 + 0.5 * k); continue; }
     p.x += p.vx; p.y += p.vy; p.life--;
     // gravidade das partículas aponta para baixo NA TELA (no modo em pé, isso é +x no mundo)
     if (p.kind === 'soul') { if (VERT) p.vx *= 0.99; else p.vy *= 0.99; }
@@ -1178,7 +1473,15 @@ function loop(now) {
   }
   particles = particles.filter((p) => p.life > 0);
   if (particles.length > 700) particles.splice(0, particles.length - 700);
-  if (player) render();
+  if (player) {
+    // na câmera lenta a simulação anda menos de um passo por quadro: desenha entre os dois últimos passos
+    if (state === 'playing' && run.slow > 0 && player.px !== undefined) {
+      const a = acc / STEP, objs = [player, ...ghosts.map((g) => g.r)], saved = objs.map((o) => [o.x, o.y]);
+      for (const o of objs) if (o.px !== undefined) { o.x = o.px + (o.x - o.px) * a; o.y = o.py + (o.y - o.py) * a; }
+      render();
+      objs.forEach((o, i) => { o.x = saved[i][0]; o.y = saved[i][1]; });
+    } else render();
+  }
   requestAnimationFrame(loop);
 }
 
@@ -1252,6 +1555,9 @@ function renderLangs() {
 }
 renderLangs();
 $('reviveBtn').onclick = revive;
+$('buyBtn').onclick = (e) => { e.stopPropagation(); shopBuyOrUse(); };
+$('shopAdBtn').onclick = (e) => { e.stopPropagation(); shopAd(); };
+for (const b of document.querySelectorAll('#shopTabs .tab')) b.onclick = (e) => { e.stopPropagation(); shopTab = b.dataset.tab; shopSel = null; renderSkins(); };
 $('doubleBtn').onclick = doubleCoins;
 $('contBtn').onclick = revive;
 $('contNo').onclick = () => declineRevive('button');
@@ -1288,6 +1594,6 @@ if (CapApp) {
 }
 
 // depuração: ?debug expõe o estado para testes automáticos
-if (params.has('debug')) window.__fdd = { cave, items, input, get player() { return player; }, get run() { return run; }, get state() { return state; }, get ghosts() { return ghosts; }, get curve() { return curve; }, set curve(v) { curve = v; }, standingAt, streakInfo, get live() { return live; }, get attract() { return attract; },
+if (params.has('debug')) window.__fdd = { cave, items, powers, input, get player() { return player; }, get run() { return run; }, get state() { return state; }, get ghosts() { return ghosts; }, get curve() { return curve; }, set curve(v) { curve = v; }, standingAt, streakInfo, get live() { return live; }, get attract() { return attract; },
   // avança n quadros de jogo na hora (testes com a aba em segundo plano)
   advance(n, pilot) { for (let i = 0; i < n && state === 'playing'; i++) { if (pilot) pilot(player, input); tick(); frameT++; } render(); } };

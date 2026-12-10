@@ -166,6 +166,32 @@
     box-shadow:inset 0 4px 0 rgba(255,255,255,.5), inset 0 -6px 0 rgba(0,0,0,.2), 0 5px 0 var(--ink); }
   .skin.sel { outline:4px solid #fff; outline-offset:3px; }
   .skin .lock { position:absolute; right:-6px; bottom:-6px; font-size:15px; }
+  .shophead { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .shophead h2 { margin:0; }
+  .wallet { display:flex; align-items:center; gap:6px; background:#2a1f45; border:3px solid var(--ink); border-radius:14px; padding:4px 12px; }
+  .wallet b { font-family:var(--display); font-weight:400; color:#ffd34d; font-size:20px; }
+  #shopPrev { position:static; inset:auto; display:block; width:100%; height:80px; margin:10px 0 6px; border-radius:16px; border:3px solid var(--ink);
+    background:radial-gradient(ellipse at 60% 50%, #3a2a66, #1a1230 75%); }
+  .tabs { display:flex; gap:8px; justify-content:center; margin:8px 0 0; }
+  .tab { flex:1; padding:8px 10px; font-size:16px; background:#2a1f45; color:var(--muted); box-shadow:0 4px 0 var(--ink); }
+  .tab.sel { background:#fff; color:var(--ink); }
+  .card.shop { max-height:calc(100dvh - 24px); overflow-y:auto; padding:18px 16px 16px; }
+  #skinsScr { padding:12px; }
+  #skinsScr .skins { gap:10px 8px; margin:12px 0 6px; padding:6px 4px; }
+  .item { display:flex; flex-direction:column; align-items:center; gap:4px; width:62px; }
+  .item .skin { width:50px; height:50px; }
+  .skin.trailsw { background:#1a1230; overflow:hidden; }
+  .skin.trailsw canvas { position:static; width:46px; height:46px; display:block; }
+  .price { font-size:13px; font-weight:700; color:#ffe28a; display:flex; align-items:center; gap:3px; min-height:16px; }
+  .price i.coin { width:12px; height:12px; border-width:1.5px; }
+  .price.poor { color:var(--muted); }
+  .buyrow { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:6px 0; }
+  .buyrow b { font-family:var(--display); font-weight:400; font-size:20px; }
+  button.buy { padding:10px 16px; font-size:16px; }
+  button.buy.gold { background:linear-gradient(180deg, #fff0b0, #ffd34d 50%, #e0a91c); color:#3a2400; }
+  button.buy:disabled { opacity:.55; }
+  .sub.small { font-size:13px; }
+  #shopAdBtn { margin-top:8px; }
   .toast { position:fixed; left:50%; bottom:40px; transform:translateX(-50%); background:#fff; color:var(--ink); padding:12px 18px;
     border-radius:16px; border:3px solid var(--ink); font-weight:600; opacity:0; transition:opacity .2s; pointer-events:none; z-index:30; box-shadow:0 5px 0 var(--ink); }
   .toast.on { opacity:1; }
@@ -260,7 +286,7 @@
     <nav class="dock">
       <button data-go="rank"><span class="well c1"><svg class="ico"><use href="#i-trophy"/></svg></span><span data-t>Ranking</span></button>
       <button data-go="stats"><span class="well c2"><svg class="ico"><use href="#i-bars"/></svg></span><span data-t>Números</span></button>
-      <button data-go="skinsScr"><span class="well c3"><svg class="ico"><use href="#i-palette"/></svg></span><span data-t>Skins</span></button>
+      <button data-go="skinsScr"><span class="well c3"><svg class="ico"><use href="#i-palette"/></svg></span><span data-t>Loja</span></button>
       <button data-go="help"><span class="well c4"><svg class="ico"><use href="#i-help"/></svg></span><span data-t>Ajuda</span></button>
     </nav>
     <button class="link" id="adPrivacy" hidden data-t>Privacidade dos anúncios</button>
@@ -289,11 +315,17 @@
 </div>
 
 <div id="skinsScr" class="screen dim">
-  <div class="card">
-    <h2><svg class="ico" style="color:#ff7ae0"><use href="#i-palette"/></svg><span data-t>Skins</span></h2>
-    <div class="sub" data-t>Sua skin aparece no seu fantasma para todo mundo que joga depois de você.</div>
+  <div class="card shop">
+    <div class="shophead">
+      <h2><svg class="ico" style="color:#ff7ae0"><use href="#i-palette"/></svg><span data-t>Loja</span></h2>
+      <div class="wallet"><i class="coin"></i><b id="shopCoins">0</b></div>
+    </div>
+    <canvas id="shopPrev"></canvas>
+    <div class="tabs" id="shopTabs"><button class="tab sel" data-tab="skins" data-t>Skins</button><button class="tab" data-tab="trails" data-t>Rastros</button></div>
     <div class="skins" id="skins"></div>
-    <div class="sub" id="skinName"></div>
+    <div class="buyrow"><b id="skinName"></b><button id="buyBtn" class="buy"></button></div>
+    <div class="sub small" id="shopNote"></div>
+    <button class="double" id="shopAdBtn" hidden></button>
     <div class="row"><button class="ghost" data-back data-t>Voltar</button></div>
   </div>
 </div>
@@ -305,6 +337,7 @@
       <li id="helpCtl" data-t><b>Segure</b> para ir à direita, <b>solte</b> para ir à esquerda. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.</li>
       <li data-t>Uma caverna nova todo dia à meia-noite (Brasília), <b>igual para todo mundo</b>. A cada 150 m ela muda de fase.</li>
       <li data-t>Pegue os <b>cristais</b> (cada um vale +10 XP no ranking) e as <b>moedas</b> (para a loja). Seus pontos são os metros + o XP.</li>
+      <li data-t>A cada 500 m aparece um <b>poder especial</b>: câmera lenta, encolher (passa nas frestas) ou ímã de moedas.</li>
       <li data-t>Os bonequinhos transparentes são <b>fantasmas</b> de quem já jogou hoje. Os ✕ marcam onde eles bateram.</li>
       <li data-t>O seu fantasma também aparece para os próximos jogadores. Capriche na skin!</li>
       <li data-t>Escolha um apelido para entrar no ranking do dia e compartilhe seu resultado.</li>
