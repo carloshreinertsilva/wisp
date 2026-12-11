@@ -7,10 +7,12 @@ import * as net from './net.js';
 import { MAG_F, MAG_REACH } from './verify.js';
 import * as ads from './ads.js';
 import { initAnalytics, track, screen } from './analytics.js';
-import { drawCave, drawObstacle, paletteAt, phaseIndex, phaseOf } from './art.js';
+import { drawCave, drawObstacle, paletteAt, phaseIndex, phaseOf, usePhases } from './art.js';
+import { drawLagoon, drawLagoonObstacle, addWake, drawWakes, LAGOA_PHASES, LAGOA_STYLES } from './lagoa.js';
 import { sfx, unlock, isMuted, setMuted } from './sfx.js';
 import { musicUpdate, musicPause, musicOn, setMusicOn } from './music.js';
-import { t, tn, LANG, LANGS, LOCALE, setLang, translateDom, ordinal, flag, countryName, fmtDay } from './i18n.js';
+import { t as t0, tn, LANG, LANGS, LOCALE, setLang, translateDom, ordinal, flag, countryName, fmtDay } from './i18n.js';
+import { drawCapi, capiLogo } from './capi.js';
 
 translateDom();
 
@@ -19,6 +21,13 @@ const TZ = 'America/Sao_Paulo';
 const LAUNCH = '2026-12-06';
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
+const CAPI = params.has('capi'); // protótipo CapiWisp!: capivara-fantasma, filhotes e lagoa (src/capi.js, src/lagoa.js)
+if (CAPI) usePhases(LAGOA_PHASES);
+// no CapiWisp! a caverna vira lagoa e os fantasmas viram filhotes (só nos textos em português do protótipo)
+const capiText = (s) => typeof s !== 'string' ? s : s
+  .replace(/ACENDENDO A CAVERNA/g, 'ENCHENDO A LAGOA').replace(/CAVERNA/g, 'LAGOA').replace(/Caverna/g, 'Lagoa').replace(/caverna/g, 'lagoa')
+  .replace(/Fantasmas/g, 'Filhotes').replace(/fantasmas/g, 'filhotes').replace(/Fantasma/g, 'Filhote').replace(/fantasma/g, 'filhote');
+const t = CAPI ? (k, v) => capiText(t0(k, v)) : t0;
 // Dois jeitos de jogar, à escolha do jogador (botão no menu, lembrado no aparelho):
 // em pé (padrão): o jogador sobe pela caverna e "segurar" leva para a direita;
 // deitado: o modo original, da esquerda para a direita, e "segurar" sobe.
@@ -1145,7 +1154,7 @@ function tick() {
   const m = meters(player.x), sc = m + run.xp;
   if (m >= lastMeter + 100) { lastMeter = m - (m % 100); banners.push({ kind: 'meter', text: `${lastMeter} m`, t: 0 }); sfx('meter'); }
   const ph = phaseIndex(player.x);
-  if (ph > curPhase) { curPhase = ph; banners.push({ kind: 'phase', text: t('Fase {n}', { n: ph + 1 }), sub: t(phaseOf(ph).name) + (cave.v >= 2 ? ' · ' + t(cave.styleAt(player.x).name) : ''), t: 0 }); sfx('phase'); }
+  if (ph > curPhase) { curPhase = ph; banners.push({ kind: 'phase', text: t('Fase {n}', { n: ph + 1 }), sub: t(phaseOf(ph).name) + (cave.v >= 2 ? ' · ' + (CAPI ? LAGOA_STYLES[cave.styleAt(player.x).id] || '' : t(cave.styleAt(player.x).name)) : ''), t: 0 }); sfx('phase'); }
   if (!recordShown && store.best >= 20 && sc > store.best) {
     recordShown = true;
     banners.push({ kind: 'record', text: t('Novo recorde!'), t: 0 });
@@ -1372,7 +1381,13 @@ function render() {
     topY = -offY / s - 20; botY = H + offY / s + 20;
   }
 
-  drawCave(ctx, cave, camX, vw, topY, botY, frameT);
+  if (CAPI) {
+    drawLagoon(ctx, cave, camX, vw, topY, botY, frameT);
+    if (state === 'playing' && frameT % 5 === 0) addWake(player.x, player.y, frameT);
+    let nw = 0;
+    if (frameT % 9 === 0) for (const g of gl) if (!g.dead && !g.gone && (showcase || g.show) && g.r.x > camX && g.r.x < camX + vw && nw++ < 14) addWake(g.r.x, g.r.y, frameT, 0.55);
+    drawWakes(ctx, frameT);
+  } else drawCave(ctx, cave, camX, vw, topY, botY, frameT);
 
   // marcas de distância (o número é escrito depois, de pé, em coordenadas de tela)
   const labels = [];
@@ -1387,7 +1402,7 @@ function render() {
   // obstáculos
   for (let k = cave.firstObsFrom(camX - 40); k < cave.obs.length; k++) {
     const o = cave.obs[k]; if (o.x > camX + vw) break;
-    drawObstacle(ctx, o, topY, botY);
+    if (CAPI) drawLagoonObstacle(ctx, o, topY, botY, frameT); else drawObstacle(ctx, o, topY, botY);
   }
 
   // cemitério: onde fantasmas morreram nesta partida
@@ -1429,7 +1444,7 @@ function render() {
         if (g.hist) drawTrail(ctx, g.hist, g.rec.trail || 'luz', ghostColor(g.rec.skin, frameT), frameT, 0.82);
         ctx.globalAlpha = (showcase ? 0.8 : 0.55) * gFade;
       } else ctx.globalAlpha = (showcase ? 0.55 : g.own ? 0.42 : 0.22) * gFade;
-      drawWispFast(g.r.x, g.r.y, ghostColor(g.rec.skin, frameT), g.r.vy, 0.82, g.r.f);
+      drawWispFast(g.r.x, g.r.y, ghostColor(g.rec.skin, frameT), g.r.vy, CAPI ? 0.62 : 0.82, g.r.f);
       if (g.own) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(g.r.x, g.r.y, R + 2, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
     }
     ctx.globalAlpha = 1;
@@ -1668,6 +1683,7 @@ function drawWisp(x, y, color, vy, isPlayer, scale = 1, t = 0, ctx = mainCtx) {
   ctx.translate(x, y);
   ctx.rotate(Math.max(-0.35, Math.min(0.35, vy * 0.05)));
   ctx.scale(1 - st * 0.5, 1 + st);
+  if (CAPI) { drawCapi(ctx, color, r, isPlayer, t, VERT); ctx.restore(); return; }
   // cauda
   const wob = Math.sin(t / 5) * r * 0.25;
   ctx.fillStyle = color;
@@ -1719,7 +1735,7 @@ function wispSprite(color, scale, phase) {
   const r = R * scale;
   const ax = Math.ceil(2.9 * r * K) + 2, ay = Math.ceil(1.3 * r * K) + 2;
   const c = document.createElement('canvas');
-  c.width = ax + Math.ceil(1.1 * r * K) + 2; c.height = ay * 2;
+  c.width = ax + Math.ceil((CAPI ? 1.45 : 1.1) * r * K) + 2; c.height = ay * 2;
   const g = c.getContext('2d');
   g.setTransform(K, 0, 0, K, ax, ay);
   // t escolhido para a cauda ficar na fase pedida (o balanço é sin(t / 5))
@@ -1925,3 +1941,24 @@ if (CapApp) {
 if (params.has('debug')) window.__fdd = { cave, items, powers, input, get player() { return player; }, get run() { return run; }, get state() { return state; }, get ghosts() { return ghosts; }, get curve() { return curve; }, set curve(v) { curve = v; }, standingAt, streakInfo, get live() { return live; }, get attract() { return attract; },
   // avança n quadros de jogo na hora (testes com a aba em segundo plano)
   advance(n, pilot) { for (let i = 0; i < n && state === 'playing'; i++) { if (pilot) pilot(player, input); tick(); frameT++; } render(); } };
+
+// protótipo CapiWisp!: troca nome, logo e frase do menu
+if (CAPI) {
+  const logo = capiLogo(160);
+  document.title = 'CapiWisp!';
+  document.querySelectorAll('.word').forEach((w) => {
+    w.setAttribute('aria-label', 'CapiWisp!');
+    w.querySelector('.back').textContent = 'CapiWisp!';
+    w.querySelectorAll('.mid, .front').forEach((s) => { s.innerHTML = 'CapiWisp<span class="bang">!</span>'; });
+    w.style.fontSize = (parseFloat(getComputedStyle(w).fontSize) * 0.62) + 'px';
+  });
+  document.querySelectorAll('svg.wisp').forEach((sv) => {
+    const img = document.createElement('img');
+    img.src = logo; img.className = sv.getAttribute('class'); img.alt = '';
+    img.style.width = '84px'; img.style.left = '-44px'; img.style.top = '-58px';
+    sv.replaceWith(img);
+  });
+  for (const el of document.querySelectorAll('[data-t]')) if (el.children.length === 0) el.textContent = capiText(el.textContent);
+  const tag = document.querySelector('.tagline');
+  if (tag) { tag.removeAttribute('data-t'); tag.textContent = 'Uma lagoa nova por dia. Você nada com a capi, e os filhotes de quem já jogou vêm atrás.'; }
+}

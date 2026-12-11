@@ -15,6 +15,9 @@ export const PHASES = [
   { name: 'Abismo Dourado', rock: '#1c1507', deep: '#221a08', mid: '#5e4612', edge: '#ffd34d', glow: '#fff2b8' },
 ];
 
+// troca o conjunto de fases (protótipo CapiWisp!: lagoa no lugar da caverna)
+export function usePhases(list) { PHASES.splice(0, PHASES.length, ...list); }
+
 export const phaseIndex = (x) => Math.max(0, Math.floor((x - START_X) / PHASE_W));
 export const phaseOf = (k) => PHASES[k % PHASES.length];
 
@@ -39,7 +42,7 @@ export function paletteAt(x) {
   if (k === 0 || into >= BLEND) return { ...cur, k, t: 1 };
   const prev = phaseOf(k - 1), t = into / BLEND;
   const out = { k, t, name: cur.name };
-  for (const key of ['rock', 'deep', 'mid', 'edge', 'glow']) out[key] = mix(prev[key], cur[key], t);
+  for (const key of cur.sand ? ['rock', 'deep', 'mid', 'edge', 'glow', 'sand'] : ['rock', 'deep', 'mid', 'edge', 'glow']) out[key] = mix(prev[key], cur[key], t);
   return out;
 }
 
