@@ -1958,7 +1958,11 @@ if (CAPI) {
     img.style.width = '84px'; img.style.left = '-44px'; img.style.top = '-58px';
     sv.replaceWith(img);
   });
-  for (const el of document.querySelectorAll('[data-t]')) if (el.children.length === 0) el.textContent = capiText(el.textContent);
+  const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+    if (n.parentElement && /^(SCRIPT|STYLE)$/.test(n.parentElement.tagName)) continue;
+    const v = capiText(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v;
+  }
   const tag = document.querySelector('.tagline');
   if (tag) { tag.removeAttribute('data-t'); tag.textContent = 'Uma lagoa nova por dia. Você nada com a capi, e os filhotes de quem já jogou vêm atrás.'; }
 }

@@ -11,6 +11,7 @@
 <meta property="og:description" content="Uma caverna nova por dia. Quantos metros você aguenta?">
 <link rel="preload" href="assets/fonts/LilitaOne-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="assets/fonts/Fredoka.ttf" as="font" type="font/ttf" crossorigin>
+<script>if (/[?&]capi\b/.test(location.search)) document.documentElement.classList.add('capi');</script>
 <style>
   @font-face { font-family:"Lilita One"; src:url(assets/fonts/LilitaOne-Regular.ttf) format("truetype"); font-display:block; }
   @font-face { font-family:"Fredoka"; src:url(assets/fonts/Fredoka.ttf) format("truetype"); font-weight:300 700; font-display:block; }
@@ -145,7 +146,7 @@
   #overBest.rec { font-family:var(--display); color:var(--accent); font-size:18px; letter-spacing:.03em; }
   .row { display:flex; gap:12px; justify-content:center; margin-top:18px; flex-wrap:wrap; }
   button { font-family:var(--display); font-weight:400; font-size:19px; letter-spacing:.04em; border:4px solid var(--ink); border-radius:18px; padding:12px 18px 11px; cursor:pointer;
-    color:var(--ink); background:linear-gradient(180deg, #ffffff, #d9d0f5); flex:1 1 auto;
+    color:var(--ink); background:linear-gradient(180deg, #ffffff, var(--btn2, #d9d0f5)); flex:1 1 auto;
     box-shadow:inset 0 3px 0 rgba(255,255,255,.8), inset 0 -4px 0 rgba(0,0,0,.12), 0 6px 0 var(--ink); }
   button:active { transform:translateY(5px); box-shadow:inset 0 3px 0 rgba(255,255,255,.8), 0 1px 0 var(--ink); }
   button.primary { background:linear-gradient(180deg, #fff1a8 0%, #ffd34d 45%, #f6b81c 100%); color:#3a2400; }
@@ -209,7 +210,7 @@
   .tabs { display:flex; gap:6px; margin:14px 0 10px; background:rgba(0,0,0,.3); padding:5px; border-radius:16px; border:3px solid var(--ink); }
   .tab { background:transparent; color:var(--muted); padding:8px; font-size:16px; border:0; border-radius:11px; box-shadow:none; }
   .tab:active { transform:none; box-shadow:none; }
-  .tab.on { background:linear-gradient(180deg, #fff, #d9d0f5); color:var(--ink); }
+  .tab.on { background:linear-gradient(180deg, #fff, var(--btn2, #d9d0f5)); color:var(--ink); }
   .tab { flex:1; }
   .tabs.period { margin-bottom:4px; }
   .tabs.period .tab { font-size:14px; padding:7px 2px; }
@@ -246,6 +247,28 @@
   .help li::before { counter-increment:passo; content:counter(passo); position:absolute; left:0; top:-2px; width:30px; height:30px; border-radius:11px;
     display:grid; place-items:center; font-family:var(--display); font-size:17px; color:#3a2400; background:linear-gradient(180deg, #fff1a8, #ffd34d);
     border:3px solid var(--ink); box-shadow:0 3px 0 var(--ink); }
+
+  /* ---------- tema CapiWisp! (só com ?capi) ---------- */
+  html.capi { --bg:#1d3b2a; --ink:#2e1a0c; --fg:#fffaf0; --muted:#f1dcb8; --violet:#d9a46a; --violet-d:#8a5528; --btn2:#f1dcb8; }
+  html.capi .screen.dim { background:radial-gradient(ellipse at 50% 45%, rgba(20,50,40,.35), rgba(16,38,30,.78)); }
+  html.capi #start { background:
+      linear-gradient(180deg, rgba(18,60,48,.45) 0%, rgba(18,60,48,0) 20%, rgba(18,60,48,0) 66%, rgba(16,48,36,.7) 100%); }
+  html.capi .logo .back { text-shadow:0 6px 0 var(--ink), 0 12px 0 var(--ink), 0 18px 24px rgba(0,0,0,.35), 0 0 50px rgba(255,220,150,.45); }
+  html.capi .logo .mid { color:#b8703a; }
+  html.capi .logo .front { background:linear-gradient(180deg, #fffdf6 0%, #fff1d6 48%, #f2c48a 52%, #ffe2b5 100%);
+    -webkit-background-clip:text; background-clip:text; }
+  html.capi .logo .wisp { filter:drop-shadow(0 4px 10px rgba(80,40,10,.45)); }
+  html.capi #loading { background:radial-gradient(ellipse at 50% 42%, #4fc3d9 0%, #2a8fa8 50%, #1d5f5a 100%); }
+  html.capi #loading .glow { background:radial-gradient(circle, rgba(255,236,180,.45), rgba(255,236,180,0) 65%); }
+  html.capi .pill { background:rgba(122,78,40,.82); }
+  html.capi .iconbtn { background:linear-gradient(180deg, #6fcf5a, #3a9a3a); }
+  html.capi .tagline { color:#fffaf0; text-shadow:0 2px 0 var(--ink), 0 0 10px rgba(30,20,8,.7); }
+  html.capi .meta span { text-shadow:0 2px 0 var(--ink), 0 0 8px rgba(30,20,8,.7); }
+  html.capi .card { background:linear-gradient(180deg, #a06b3c 0%, #74471f 100%); }
+  html.capi button.ghost { background:linear-gradient(180deg, #5aa84a, #3a7a30); }
+  html.capi .bar .e, html.capi .wallet, html.capi .ctimer { background:#5a3618; }
+  html.capi #shopPrev, html.capi .skin.trailsw { background:radial-gradient(ellipse at 60% 50%, #4fc3d9, #1f7fa8 75%); }
+  html.capi .big { text-shadow:0 7px 0 var(--violet-d), 0 0 30px rgba(255,210,140,.45); }
 </style>
 </head>
 <body>
