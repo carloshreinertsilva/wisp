@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Wisp!</string>
-    <string name="title_activity_main">Wisp!</string>
+    <string name="app_name">CapiWisp!</string>
+    <string name="title_activity_main">CapiWisp!</string>
     <string name="package_name">br.dev.chstech.wisp</string>
     <string name="custom_url_scheme">br.dev.chstech.wisp</string>
     <!-- AdMob: id do APP (não do bloco). Este é o de teste do Google; troque pelo do app quando criar no AdMob. -->

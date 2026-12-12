@@ -4,6 +4,7 @@ export const es = {
   // carregamento e menu
   "ACENDENDO A CAVERNA": "ENCENDIENDO LA CUEVA",
   "carregando…": "cargando…",
+  "Uma lagoa nova por dia. Você nada com a capi, e os filhotes de quem já jogou vêm atrás.": "Una laguna nueva cada día. Nadas con la capi, y los cachorros de quienes ya jugaron te siguen.",
   "Uma caverna nova por dia. Você voa junto com os fantasmas de quem já jogou.": "Una cueva nueva cada día. Vuelas junto a los fantasmas de quienes ya jugaron.",
   "JOGAR": "JUGAR",
   "Ranking": "Ranking",

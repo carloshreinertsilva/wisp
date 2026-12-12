@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#120d1f">
+<meta name="theme-color" content="#1d5f5a">
 <link rel="icon" href="icons/icon-48.webp">
-<title>Wisp! 👻</title>
-<meta name="description" content="Uma caverna nova por dia, igual para todo mundo. Voe junto com os fantasmas de quem já jogou hoje.">
-<meta property="og:title" content="Wisp! 👻">
-<meta property="og:description" content="Uma caverna nova por dia. Quantos metros você aguenta?">
+<title>CapiWisp!</title>
+<meta name="description" content="Uma lagoa nova por dia, igual para todo mundo. Nade com a capi e os filhotes de quem já jogou hoje.">
+<meta property="og:title" content="CapiWisp!">
+<meta property="og:description" content="Uma lagoa nova por dia. Quantos metros você aguenta?">
 <link rel="preload" href="assets/fonts/LilitaOne-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="assets/fonts/Fredoka.ttf" as="font" type="font/ttf" crossorigin>
-<script>if (/[?&]capi\b/.test(location.search)) document.documentElement.classList.add('capi');</script>
+<script>if (!/[?&]classico\b/.test(location.search)) document.documentElement.classList.add('capi');</script>
 <style>
   @font-face { font-family:"Lilita One"; src:url(assets/fonts/LilitaOne-Regular.ttf) format("truetype"); font-display:block; }
   @font-face { font-family:"Fredoka"; src:url(assets/fonts/Fredoka.ttf) format("truetype"); font-weight:300 700; font-display:block; }
@@ -255,6 +255,9 @@
       linear-gradient(180deg, rgba(18,60,48,.45) 0%, rgba(18,60,48,0) 20%, rgba(18,60,48,0) 66%, rgba(16,48,36,.7) 100%); }
   html.capi .logo .back { text-shadow:0 6px 0 var(--ink), 0 12px 0 var(--ink); }
   html.capi .logo .mid { color:#b8703a; }
+  html.capi .logo .word { font-size:clamp(57px, 18.6vw, 84px); }
+  html.capi #loading .logo .word { font-size:clamp(48px, 15vw, 68px); }
+  html.capi .logo svg.wisp { visibility:hidden; }
   html.capi .logo .front { background:linear-gradient(180deg, #fffdf6 0%, #fff1d6 48%, #f2c48a 52%, #ffe2b5 100%);
     -webkit-background-clip:text; background-clip:text; }
   html.capi .logo .wisp { filter:drop-shadow(0 4px 10px rgba(80,40,10,.45)); }
@@ -292,7 +295,7 @@
   <div class="glow"></div>
   <div class="logo">
     <svg class="wisp" viewBox="0 0 64 64" aria-hidden="true"><use href="#logo-ghost"/></svg>
-    <div class="word"><span class="back">Wisp!</span><span class="mid">Wisp<span class="bang">!</span></span><span class="front">Wisp<span class="bang">!</span></span></div>
+    <div class="word"><span class="back">CapiWisp!</span><span class="mid">CapiWisp<span class="bang">!</span></span><span class="front">CapiWisp<span class="bang">!</span></span></div>
   </div>
   <div class="loadbar"><i></i></div>
   <div class="loadcap" data-t>ACENDENDO A CAVERNA</div>
@@ -311,7 +314,7 @@
       <svg class="star" style="left:-14px;top:-8px" aria-hidden="true"><use href="#i-star"/></svg>
       <svg class="star" style="left:46%;bottom:-18px;width:13px;height:13px;animation-delay:.8s" aria-hidden="true"><use href="#i-star"/></svg>
       <svg class="star" style="right:-22px;bottom:20px;width:14px;height:14px;animation-delay:1.5s" aria-hidden="true"><use href="#i-star"/></svg>
-      <h1 class="word" aria-label="Wisp!"><span class="back">Wisp!</span><span class="mid">Wisp<span class="bang">!</span></span><span class="front">Wisp<span class="bang">!</span></span></h1>
+      <h1 class="word" aria-label="CapiWisp!"><span class="back">CapiWisp!</span><span class="mid">CapiWisp<span class="bang">!</span></span><span class="front">CapiWisp<span class="bang">!</span></span></h1>
     </div>
     <p class="tagline" data-t>Uma caverna nova por dia. Você voa junto com os fantasmas de quem já jogou.</p>
     <button class="playbtn" id="playBtn" disabled><svg class="ico"><use href="#i-play"/></svg><span data-t>JOGAR</span></button>

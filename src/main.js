@@ -11,7 +11,7 @@ import { drawCave, drawObstacle, paletteAt, phaseIndex, phaseOf, usePhases } fro
 import { drawLagoon, drawLagoonObstacle, addWake, drawWakes, LAGOA_PHASES, LAGOA_STYLES } from './lagoa.js';
 import { sfx, unlock, isMuted, setMuted } from './sfx.js';
 import { musicUpdate, musicPause, musicOn, setMusicOn } from './music.js';
-import { t as t0, tn, LANG, LANGS, LOCALE, setLang, translateDom, ordinal, flag, countryName, fmtDay } from './i18n.js';
+import { t, capi, CAPI, tn, LANG, LANGS, LOCALE, setLang, translateDom, ordinal, flag, countryName, fmtDay } from './i18n.js';
 import { drawCapi, capiLogo } from './capi.js';
 
 translateDom();
@@ -21,13 +21,8 @@ const TZ = 'America/Sao_Paulo';
 const LAUNCH = '2026-12-06';
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
-const CAPI = params.has('capi'); // protótipo CapiWisp!: capivara-fantasma, filhotes e lagoa (src/capi.js, src/lagoa.js)
+// CapiWisp!: capivara-fantasma, filhotes e lagoa (src/capi.js, src/lagoa.js). ?classico mostra o Wisp! original.
 if (CAPI) usePhases(LAGOA_PHASES);
-// no CapiWisp! a caverna vira lagoa e os fantasmas viram filhotes (só nos textos em português do protótipo)
-const capiText = (s) => typeof s !== 'string' ? s : s
-  .replace(/ACENDENDO A CAVERNA/g, 'ENCHENDO A LAGOA').replace(/CAVERNA/g, 'LAGOA').replace(/Caverna/g, 'Lagoa').replace(/caverna/g, 'lagoa')
-  .replace(/Fantasmas/g, 'Filhotes').replace(/fantasmas/g, 'filhotes').replace(/Fantasma/g, 'Filhote').replace(/fantasma/g, 'filhote');
-const t = CAPI ? (k, v) => capiText(t0(k, v)) : t0;
 // Dois jeitos de jogar, à escolha do jogador (botão no menu, lembrado no aparelho):
 // em pé (padrão): o jogador sobe pela caverna e "segurar" leva para a direita;
 // deitado: o modo original, da esquerda para a direita, e "segurar" sobe.
@@ -1090,7 +1085,7 @@ function share() {
   $('reviveRow').style.display = 'none';
   const url = CONFIG.shareUrl || location.origin + location.pathname;
   const L = lastShare;
-  const lines = [`Wisp! #${DAY_NUM} 👻`, t('Fiz {p} pontos ({d} m + {x} XP)', { p: L.sc, d: L.d, x: L.sc - L.d })];
+  const lines = [CAPI ? `CapiWisp! #${DAY_NUM} 🦫` : `Wisp! #${DAY_NUM} 👻`, t('Fiz {p} pontos ({d} m + {x} XP)', { p: L.sc, d: L.d, x: L.sc - L.d })];
   if (L.pct !== null && L.pct !== undefined) lines.push((L.who === 'country' ? t('Passei {p}% dos jogadores {flag}', { p: L.pct, flag: flag(COUNTRY) }) : L.who === 'fantasmas' ? t('Passei {p}% dos fantasmas', { p: L.pct }) : t('Passei {p}% dos jogadores', { p: L.pct })).trim(), emojiBar(L.pct));
   else if (L.pos) lines.push(t('Fiquei em {pos} de {n} hoje', { pos: ordinal(L.pos), n: L.of }));
   if (L.streak >= 2) lines.push(`🔥 ${t('{n} dias seguidos', { n: L.streak })}`);
@@ -1942,7 +1937,7 @@ if (params.has('debug')) window.__fdd = { cave, items, powers, input, get player
   // avança n quadros de jogo na hora (testes com a aba em segundo plano)
   advance(n, pilot) { for (let i = 0; i < n && state === 'playing'; i++) { if (pilot) pilot(player, input); tick(); frameT++; } render(); } };
 
-// protótipo CapiWisp!: troca nome, logo e frase do menu
+// CapiWisp!: troca logo e frase do menu
 if (CAPI) {
   const logo = capiLogo(160);
   document.title = 'CapiWisp!';
@@ -1950,7 +1945,6 @@ if (CAPI) {
     w.setAttribute('aria-label', 'CapiWisp!');
     w.querySelector('.back').textContent = 'CapiWisp!';
     w.querySelectorAll('.mid, .front').forEach((s) => { s.innerHTML = 'CapiWisp<span class="bang">!</span>'; });
-    w.style.fontSize = (parseFloat(getComputedStyle(w).fontSize) * 0.62) + 'px';
   });
   document.querySelectorAll('svg.wisp').forEach((sv) => {
     const img = document.createElement('img');
@@ -1961,8 +1955,8 @@ if (CAPI) {
   const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = tw.nextNode(); n; n = tw.nextNode()) {
     if (n.parentElement && /^(SCRIPT|STYLE)$/.test(n.parentElement.tagName)) continue;
-    const v = capiText(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v;
+    const v = capi(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v;
   }
   const tag = document.querySelector('.tagline');
-  if (tag) { tag.removeAttribute('data-t'); tag.textContent = 'Uma lagoa nova por dia. Você nada com a capi, e os filhotes de quem já jogou vêm atrás.'; }
+  if (tag) { tag.removeAttribute('data-t'); tag.textContent = t('Uma lagoa nova por dia. Você nada com a capi, e os filhotes de quem já jogou vêm atrás.'); }
 }

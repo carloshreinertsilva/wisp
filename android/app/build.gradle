@@ -15,7 +15,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         // O workflow do Android passa VERSION_CODE (número da execução): cada envio à Play Store precisa de um maior.
         versionCode((System.getenv("VERSION_CODE") ?: "1").toInteger())
-        versionName "1.5"
+        versionName "1.6"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

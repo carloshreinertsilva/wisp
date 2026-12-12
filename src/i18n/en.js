@@ -3,6 +3,7 @@ export const en = {
   // carregamento e menu
   "ACENDENDO A CAVERNA": "LIGHTING UP THE CAVE",
   "carregando…": "loading…",
+  "Uma lagoa nova por dia. Você nada com a capi, e os filhotes de quem já jogou vêm atrás.": "A new pond every day. You swim with the capy, and the pups of everyone who already played follow along.",
   "Uma caverna nova por dia. Você voa junto com os fantasmas de quem já jogou.": "A new cave every day. You fly alongside the ghosts of everyone who already played.",
   "JOGAR": "PLAY",
   "Ranking": "Ranking",

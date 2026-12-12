@@ -93,6 +93,6 @@ export function capiLogo(size = 128) {
   g.translate(size * 0.62, size * 0.42);
   g.rotate(-0.35);
   g.lineJoin = 'round';
-  drawCapi(g, CARAMELO, r, true, 0, false);
+  drawCapi(g, CARAMELO, r, true, 20, false);
   return c.toDataURL();
 }
