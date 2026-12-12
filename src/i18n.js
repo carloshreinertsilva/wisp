@@ -21,8 +21,27 @@ function detect() {
 export const LANG = detect();
 export const LOCALE = { pt: 'pt-BR', en: 'en-US', es: 'es' }[LANG];
 
+// CapiWisp!: a caverna virou lagoa e os fantasmas viraram filhotes. As chaves continuam as do
+// Wisp! original (e o modo ?classico mostra os textos antigos); a troca é feita na saída.
+export const CAPI = !new URLSearchParams(location.search).has('classico');
+const SKIN_NAMES = new Set(['Fantasma', 'Ghost']); // nome de skin da loja: fica como está
+const CAPI_RULES = {
+  pt: [[/ACENDENDO A CAVERNA/g, 'ENCHENDO A LAGOA'], [/CAVERNA/g, 'LAGOA'], [/Caverna/g, 'Lagoa'], [/caverna/g, 'lagoa'],
+    [/Fantasmas/g, 'Filhotes'], [/fantasmas/g, 'filhotes'], [/Fantasma/g, 'Filhote'], [/fantasma/g, 'filhote']],
+  en: [[/LIGHTING UP THE CAVE/g, 'FILLING THE POND'], [/CAVES/g, 'PONDS'], [/CAVE/g, 'POND'], [/Caves/g, 'Ponds'], [/Cave/g, 'Pond'], [/caves/g, 'ponds'], [/cave/g, 'pond'],
+    [/little ghost/g, 'little capy'], [/Ghosts/g, 'Pups'], [/ghosts/g, 'pups'], [/Ghost/g, 'Pup'], [/ghost/g, 'pup']],
+  es: [[/ENCENDIENDO LA CUEVA/g, 'LLENANDO LA LAGUNA'], [/CUEVA/g, 'LAGUNA'], [/Cuevas/g, 'Lagunas'], [/Cueva/g, 'Laguna'], [/cuevas/g, 'lagunas'], [/cueva/g, 'laguna'],
+    [/Fantasmas/g, 'Cachorros'], [/fantasmas/g, 'cachorros'], [/Fantasma/g, 'Cachorro'], [/fantasma/g, 'cachorro']],
+};
+export function capi(s) {
+  if (!CAPI || typeof s !== 'string' || SKIN_NAMES.has(s)) return s;
+  for (const [re, to] of CAPI_RULES[LANG]) s = s.replace(re, to);
+  return s.replace(/(?<!Capi)Wisp\b/g, 'CapiWisp');
+}
+
 export function t(pt, args) {
   let s = LANG === 'pt' ? pt : LANG === 'en' ? en[pt] ?? pt : es[pt] ?? en[pt] ?? pt;
+  s = capi(s);
   if (args) for (const k in args) s = s.split(`{${k}}`).join(String(args[k]));
   return s;
 }

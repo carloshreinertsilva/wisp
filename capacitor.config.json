@@ -1,19 +1,19 @@
 {
   "appId": "br.dev.chstech.wisp",
-  "appName": "Wisp!",
+  "appName": "CapiWisp!",
   "webDir": "www",
-  "backgroundColor": "#120d1f",
+  "backgroundColor": "#2a8fa8",
   "android": {
-    "backgroundColor": "#120d1f"
+    "backgroundColor": "#2a8fa8"
   },
   "ios": {
-    "backgroundColor": "#120d1f",
+    "backgroundColor": "#2a8fa8",
     "contentInset": "never"
   },
   "plugins": {
     "SplashScreen": {
       "launchShowDuration": 600,
-      "backgroundColor": "#120d1f",
+      "backgroundColor": "#2a8fa8",
       "showSpinner": false
     }
   },

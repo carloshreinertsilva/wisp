@@ -3,13 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Wisp!: uma caverna nova por dia, com os fantasmas de quem já jogou.",
+  "description": "CapiWisp!: uma lagoa nova por dia, com os filhotes de quem já jogou.",
   "scripts": {
     "dev": "python -m http.server 5173",
     "build": "node scripts/build-www.mjs",
     "sync": "npm run build && npx cap sync",
     "android": "npm run sync && npx cap open android",
-    "assets": "npx capacitor-assets generate --iconBackgroundColor \"#120d1f\" --iconBackgroundColorDark \"#120d1f\" --splashBackgroundColor \"#120d1f\" --splashBackgroundColorDark \"#120d1f\""
+    "assets": "npx capacitor-assets generate --iconBackgroundColor \"#2a8fa8\" --iconBackgroundColorDark \"#2a8fa8\" --splashBackgroundColor \"#2a8fa8\" --splashBackgroundColorDark \"#1d5f5a\""
   },
   "dependencies": {
     "@capacitor-community/admob": "^9.0.0",
