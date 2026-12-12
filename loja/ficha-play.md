@@ -1,7 +1,9 @@
-# Wisp! — ficha da Google Play
+# CapiWisp! — ficha da Google Play
+
+> Desde 12/12/2026 o jogo se chama **CapiWisp!**. Os textos atuais da ficha (pt-BR, en-US, es-419) ficam em `distribution/ficha/<idioma>/` e são enviados pelo workflow "Android: ficha da Play Store" (`tool/play_ficha.py`), junto com o ícone, o destaque e as capturas de `loja/`. Os textos abaixo são os da época do Wisp! e ficam só como histórico.
 
 ## Detalhes do app
-- **Nome do app** (até 30): `Wisp!`
+- **Nome do app** (até 30): `CapiWisp!`
 - **Pacote:** `br.dev.chstech.wisp`
 - **Idioma padrão:** Português (Brasil) – pt-BR
 - **Tipo:** Jogo · **Categoria:** Arcade · **Gratuito** · **Contém anúncios:** sim

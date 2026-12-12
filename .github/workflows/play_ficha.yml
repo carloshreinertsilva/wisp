@@ -1,0 +1,27 @@
+# Atualiza a ficha da Play Store (nome, descrições, ícone, destaque e capturas) a partir de
+# distribution/ficha/ e loja/. Só roda à mão (Actions > Android: ficha da Play Store > Run workflow).
+name: 'Android: ficha da Play Store'
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-store
+  cancel-in-progress: false
+
+jobs:
+  ficha:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install --quiet google-auth requests
+      - env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 tool/play_ficha.py

@@ -87,41 +87,41 @@ await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `
 // textos das molduras e do destaque, por idioma
 const TEXTOS = {
   pt: {
-    tag: 'Uma caverna nova por dia', sub: 'Voe junto com os fantasmas de quem já jogou',
+    tag: 'Uma lagoa nova por dia', sub: 'Nade com a capi e os filhotes de quem já jogou',
     caps: [
-      ['Uma caverna *nova*|todo dia', 'A mesma caverna para todo mundo'],
-      ['Voe com os *fantasmas*|de quem já jogou', 'Cada fantasma é a corrida de outra pessoa'],
-      ['Suba de fase e|passe *todo mundo*', 'Ametista, esmeralda, lava, gelo e mais'],
+      ['Uma lagoa *nova*|todo dia', 'A mesma lagoa para todo mundo'],
+      ['Nade com os *filhotes*|de quem já jogou', 'Cada filhote é a corrida de outra pessoa'],
+      ['Mude de lagoa e|passe *todo mundo*', 'Manhã, brejo, pôr do sol, noite e mais'],
       ['Compare e *desafie*|seus amigos', 'Compartilhe seu resultado no WhatsApp'],
-      ['Escolha o seu|*fantasma*', 'Visuais para todos os gostos'],
+      ['Escolha a cor|da sua *capi*', 'Visuais para todos os gostos'],
     ],
   },
   en: {
-    tag: 'A new cave every day', sub: 'Fly alongside the ghosts of everyone who played',
+    tag: 'A new pond every day', sub: 'Swim with the capy and the pups of everyone who played',
     caps: [
-      ['A *new* cave|every day', 'The same cave for everyone'],
-      ['Fly with the *ghosts*|of other players', 'Every ghost is someone else’s run'],
-      ['Clear stages and|pass *everyone*', 'Amethyst, emerald, lava, ice and more'],
+      ['A *new* pond|every day', 'The same pond for everyone'],
+      ['Swim with the *pups*|of other players', 'Every pup is someone else’s run'],
+      ['Change ponds and|pass *everyone*', 'Morning, marsh, sunset, night and more'],
       ['Compare and|*challenge* friends', 'Share your result with friends'],
-      ['Pick your|*ghost*', 'Looks for every taste'],
+      ['Pick your|*capy’s* color', 'Looks for every taste'],
     ],
   },
   es: {
-    tag: 'Una cueva nueva cada día', sub: 'Vuela junto a los fantasmas de quienes ya jugaron',
+    tag: 'Una laguna nueva cada día', sub: 'Nada con la capi y los cachorros de quienes ya jugaron',
     caps: [
-      ['Una cueva *nueva*|cada día', 'La misma cueva para todos'],
-      ['Vuela con los *fantasmas*|de otros jugadores', 'Cada fantasma es la partida de otra persona'],
-      ['Sube de fase y|supera a *todos*', 'Amatista, esmeralda, lava, hielo y más'],
+      ['Una laguna *nueva*|cada día', 'La misma laguna para todos'],
+      ['Nada con los *cachorros*|de otros jugadores', 'Cada cachorro es la partida de otra persona'],
+      ['Cambia de laguna y|supera a *todos*', 'Mañana, pantano, atardecer, noche y más'],
       ['Compara y *reta*|a tus amigos', 'Comparte tu resultado en WhatsApp'],
-      ['Elige tu|*fantasma*', 'Estilos para todos los gustos'],
+      ['Elige el color|de tu *capi*', 'Estilos para todos los gustos'],
     ],
   },
 };
-const CORES = ['#5a3bb0', '#6a3bb8', '#a0402a', '#3b5bb0', '#8a3bb0'];
+const CORES = ['#2a8fa8', '#3f9a3c', '#c0703a', '#23508a', '#2f7f86'];
 const ARQS = ['1-menu', '2-largada', '3-fase', '4-resultado', '5-skins'];
 
 const autopilot = `window.__ap = setInterval(() => { const F = window.__fdd, p = F.player; if (!p || F.state !== 'playing') return;
-  p.inv = 5; const mid = (F.cave.topAt(p.x + 40) + F.cave.botAt(p.x + 40)) / 2; F.input.down = p.y + p.vy * 8 > mid; }, 4); 1`;
+  if (!window.__noinv) p.inv = 5; const mid = (F.cave.topAt(p.x + 40) + F.cave.botAt(p.x + 40)) / 2; F.input.down = p.y + p.vy * 8 > mid; }, 4); 1`;
 const meters = `Math.floor((window.__fdd.player.x - 200) / 20)`;
 
 async function idioma(lang) {
@@ -140,10 +140,14 @@ await sleep(200);
 await js(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); 1`);
 await js(autopilot);
 await until(`window.__fdd.player.f >= 118`);
+await js(`window.__noinv = true; window.__fdd.player.inv = 0; 1`); await sleep(60);
 await shot(dir + 'capturas/2-largada.png');
+await js(`window.__noinv = false; 1`);
 
 await until(`${meters} >= 346`, 90000);
+await js(`window.__noinv = true; window.__fdd.player.inv = 0; 1`); await sleep(60);
 await shot(dir + 'capturas/3-fase.png');
+await js(`window.__noinv = false; 1`);
 
 await js(`clearInterval(window.__ap); window.__fdd.player.inv = 0; window.__fdd.input.down = false; 1`);
 await until(`window.__fdd.state === 'dead'`);
