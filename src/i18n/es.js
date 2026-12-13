@@ -235,4 +235,14 @@ export const es = {
   "Precisa de internet para comprar.": "Necesitas internet para comprar.",
   "Moedas insuficientes.": "Monedas insuficientes.",
   "Não deu para comprar agora. Tente de novo.": "No se pudo comprar ahora. Inténtalo de nuevo.",
+  // outros jogos
+  "Mais jogos": "Más juegos",
+  "Já conhece nossos outros jogos?": "¿Ya conoces nuestros otros juegos?",
+  "Encaixe blocos, faça combos e desafie os amigos": "Encaja bloques, haz combos y desafía a tus amigos",
+  "Ache as capivaras usando só a lógica": "Encuentra las capibaras usando solo la lógica",
+  "200 fases de desviar. Até qual você chega?": "200 niveles de esquivar. ¿Hasta cuál llegas?",
+  "Siga o Capi": "Sigue a Capi",
+  "Baixar": "Descargar",
+  "Conhecer": "Conocer",
+  "Agora não": "Ahora no",
 };
