@@ -49,7 +49,9 @@ export async function initAds() {
       const t = await AdMob.trackingAuthorizationStatus();
       if (t.status === 'notDetermined') await AdMob.requestTrackingAuthorization();
     }
-    await AdMob.initialize({ initializeForTesting: testing });
+    // O jogo é Livre na loja: a política do Google Play só permite anúncios adequados a essa
+    // classificação (PG no AdMob). Só subir depois de mudar a classificação do app.
+    await AdMob.initialize({ initializeForTesting: testing, maxAdContentRating: 'ParentalGuidance' });
     ready = info.canRequestAds !== false;
   } catch (e) { log('falha ao iniciar', e?.message); ready = false; }
   loadRewarded();
