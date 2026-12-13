@@ -234,4 +234,14 @@ export const en = {
   "Precisa de internet para comprar.": "You need internet to buy.",
   "Moedas insuficientes.": "Not enough coins.",
   "Não deu para comprar agora. Tente de novo.": "Couldn't buy right now. Try again.",
+  // outros jogos
+  "Mais jogos": "More games",
+  "Já conhece nossos outros jogos?": "Have you met our other games?",
+  "Encaixe blocos, faça combos e desafie os amigos": "Fit blocks, make combos and challenge your friends",
+  "Ache as capivaras usando só a lógica": "Find the capybaras using only logic",
+  "200 fases de desviar. Até qual você chega?": "200 dodging levels. How far can you get?",
+  "Siga o Capi": "Follow Capi",
+  "Baixar": "Get",
+  "Conhecer": "Check it out",
+  "Agora não": "Not now",
 };

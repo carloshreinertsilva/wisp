@@ -13,6 +13,7 @@ import { sfx, unlock, isMuted, setMuted } from './sfx.js';
 import { musicUpdate, musicPause, musicOn, setMusicOn } from './music.js';
 import { t, capi, CAPI, tn, LANG, LANGS, LOCALE, setLang, translateDom, ordinal, flag, countryName, fmtDay } from './i18n.js';
 import { drawCapi, capiLogo } from './capi.js';
+import { REDES, jogosDaLoja, linkDaLoja, escolherConvite, aoMostrar, aoRecusar, aoTocar } from './mais.js';
 
 translateDom();
 
@@ -278,7 +279,7 @@ const canvas = $('game');
 const ctx = canvas.getContext('2d');
 const mainCtx = ctx;
 const screens = {};
-for (const id of ['start', 'over', 'cont', 'ad', 'rank', 'stats', 'skinsScr', 'help']) screens[id] = $(id);
+for (const id of ['start', 'over', 'cont', 'ad', 'rank', 'stats', 'skinsScr', 'help', 'mais']) screens[id] = $(id);
 let cur = null, prev = null;
 function show(name) { cur = name; for (const k in screens) screens[k].classList.toggle('on', k === name); if (name && name !== 'ad') screen(name); }
 // abre uma subtela lembrando de onde veio (menu ou fim de partida)
@@ -288,6 +289,7 @@ function go(name) {
   if (name === 'rank') openRank();
   if (name === 'stats') renderStats();
   if (name === 'skinsScr') renderSkins();
+  if (name === 'mais') track('mais_jogos_visto', { jogo: 'todos', onde: 'menu' });
 }
 function back() { show(prev && prev !== cur ? prev : 'start'); }
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 1800); }
@@ -788,7 +790,7 @@ const saveAdLog = () => localStorage.setItem('fdd:ads', JSON.stringify(adLog));
 function noteAdShown() { adLog.last = Date.now(); adLog.since = 0; saveAdLog(); }
 async function maybeInterstitial(rewardedThisRun) {
   adLog.since++; saveAdLog();
-  if (!ads.interstitialsOn() || rewardedThisRun) return;
+  if (!ads.interstitialsOn() || rewardedThisRun || run.convite) return;   // nunca convite e anúncio juntos: fica para a próxima
   if (store.plays < 3 || adLog.n >= 10 || adLog.since < 2 || Date.now() - adLog.last < 60000) return;
   adLog.n++; noteAdShown();
   track('interstitial_show', { attempt: store.plays, today_n: adLog.n });
@@ -936,6 +938,7 @@ function showOver() {
   $('overBest').classList.toggle('rec', sc >= store.best && !!store.plays);
   $('reviveBtn').textContent = t('▶ Reviver (vídeo) · restam {l}', { l: MAX_REVIVES - run.revives.length });
   $('reviveRow').style.display = canRevive() ? 'flex' : 'none';
+  mostrarConvite(sc);
   show('over');
   if (net.online()) {
     const mine = run;
@@ -954,6 +957,67 @@ function showOver() {
   }
   if (run.revives.length && !canRevive()) finalizeRun();
 }
+
+// ---------- nossos outros jogos ----------
+// Botão fixo no menu e, de vez em quando, um convite no resultado (a regra está em src/mais.js).
+const IOS = ads.native ? window.Capacitor.getPlatform() === 'ios'
+  : /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const OUTROS = jogosDaLoja(IOS);
+const FRASES = {
+  capiblocks: t('Encaixe blocos, faça combos e desafie os amigos'),
+  capifind: t('Ache as capivaras usando só a lógica'),
+  capihard: t('200 fases de desviar. Até qual você chega?'),
+};
+const MAIS_KEY = 'fdd:mais';
+const maisLog = () => { try { return JSON.parse(localStorage.getItem(MAIS_KEY)) || {}; } catch { return {}; } };
+const salvarMais = (v) => localStorage.setItem(MAIS_KEY, JSON.stringify(v));
+function linkFora(texto, url, aria, aoClicar) {
+  const a = Object.assign(document.createElement('a'), { className: 'btn', textContent: texto, href: url, target: '_blank', rel: 'noopener' });
+  a.setAttribute('aria-label', aria);
+  a.addEventListener('click', () => { sfx('click'); aoClicar(); });
+  return a;
+}
+function cartaoJogo(j, onde, botao) {
+  const d = Object.assign(document.createElement('div'), { className: 'jogo' });
+  const txt = Object.assign(document.createElement('div'), { className: 'txt', textContent: FRASES[j.id] });
+  txt.prepend(Object.assign(document.createElement('b'), { textContent: j.name }));
+  const a = linkFora(botao, linkDaLoja(j, IOS), `${botao}: ${j.name}`, () => {
+    track('mais_jogos_toque', { jogo: j.id, onde });
+    salvarMais(aoTocar(maisLog(), j.id));
+    if (onde === 'resultado') $('convite').hidden = true;
+  });
+  a.classList.add('primary');
+  d.append(Object.assign(document.createElement('img'), { src: `icons/jogos/${j.id}.webp`, alt: '' }), txt, a);
+  return d;
+}
+$('maisLista').append(...OUTROS.map((j) => cartaoJogo(j, 'menu', t('Baixar'))));
+$('maisRedes').append(...REDES.map((r) => linkFora(r.name, r.url, `${t('Siga o Capi')}: ${r.name}`, () => track('mais_jogos_toque', { jogo: r.id, onde: 'menu' }))));
+if (!OUTROS.length) {   // iPhone, por enquanto: só as redes
+  $('maisBtn').textContent = $('maisTitulo').textContent = t('Siga o Capi');
+  $('maisSiga').hidden = true;
+}
+function mostrarConvite(sc) {
+  if (run.convite === undefined) {
+    const { days, keys } = streakInfo(true);
+    // streakInfo conta as partidas gravadas; esta ainda não foi, a não ser que os revives tenham acabado
+    const partidas = keys.reduce((a, k) => a + (k === DAY ? store.plays : days[k].plays), 0) + (run.finalized ? 0 : 1);
+    const j = escolherConvite(OUTROS, maisLog(), {
+      dia: DAY, dias: keys.length, partidas, recorde: store.plays > 0 && sc > store.best, pct: standingAt(sc)?.pct, video: !!run.video,
+    });
+    run.convite = j;
+    if (j) {
+      $('conviteJogo').replaceChildren(cartaoJogo(j, 'resultado', t('Conhecer')));
+      salvarMais(aoMostrar(maisLog(), j.id, DAY));
+      track('mais_jogos_visto', { jogo: j.id, onde: 'resultado' });
+    }
+    $('convite').hidden = !j;
+  } else if (run.video) $('convite').hidden = true;
+}
+$('conviteNao').onclick = () => {
+  track('mais_jogos_nao', { jogo: run.convite?.id, onde: 'resultado' });
+  salvarMais(aoRecusar(maisLog(), DAY));
+  $('convite').hidden = true;
+};
 
 function finalizeRun() {
   if (!run || !run.death_frame) return Promise.resolve();
@@ -1027,7 +1091,7 @@ async function revive() {
   state = 'ad'; show(null);
   let earned = false;
   try { earned = await withAdAudio(() => ads.showRewarded(fakeAd)); } catch (e) { console.warn("vídeo falhou", e); }
-  noteAdShown();
+  noteAdShown(); run.video = true;
   track('revive_ad', { earned, from, distance: run.distance, n: run.revives.length + 1 });
   if (!earned) {
     // fechou o vídeo antes do fim (ou ele não abriu): volta ao fim de partida, sem reviver
@@ -1057,7 +1121,7 @@ async function doubleCoins() {
   state = 'ad'; show(null);
   let earned = false;
   try { earned = await withAdAudio(() => ads.showRewarded(fakeAd)); } catch (e) { console.warn('vídeo falhou', e); }
-  noteAdShown();
+  noteAdShown(); run.video = true; $('convite').hidden = true;
   track('coins_double_ad', { earned, coins: run.coins });
   state = 'dead';
   if (earned) {
@@ -1925,7 +1989,7 @@ const CapApp = ads.native && window.Capacitor.Plugins.App;
 if (CapApp) {
   // botão voltar do Android: fecha a subtela; no menu, sai do app; durante a partida, não faz nada
   CapApp.addListener('backButton', () => {
-    if (['rank', 'stats', 'skinsScr', 'help'].includes(cur)) back();
+    if (['rank', 'stats', 'skinsScr', 'help', 'mais'].includes(cur)) back();
     else if (cur === 'over') toMenu();
     else if (cur === 'cont') declineRevive('back');
     else if (cur === 'start') CapApp.exitApp();

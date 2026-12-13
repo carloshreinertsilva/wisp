@@ -248,6 +248,35 @@
     display:grid; place-items:center; font-family:var(--display); font-size:17px; color:#3a2400; background:linear-gradient(180deg, #fff1a8, #ffd34d);
     border:3px solid var(--ink); box-shadow:0 3px 0 var(--ink); }
 
+  /* ---------- outros jogos ---------- */
+  .jogo { display:flex; align-items:center; gap:12px; text-align:left; margin-top:12px; padding:10px; background:rgba(0,0,0,.2); border:3px solid var(--ink); border-radius:20px; }
+  .jogo img { width:60px; height:60px; border-radius:15px; border:3px solid var(--ink); flex:0 0 auto; }
+  .jogo .txt { flex:1; min-width:0; font-size:14px; line-height:1.3; color:var(--muted); }
+  .jogo .txt b { display:block; font-family:var(--display); font-weight:400; font-size:19px; color:var(--fg); }
+  a.btn { font-family:var(--display); font-size:16px; letter-spacing:.03em; text-decoration:none; text-align:center; border:3px solid var(--ink); border-radius:15px; padding:9px 13px 8px; cursor:pointer;
+    color:var(--ink); background:linear-gradient(180deg, #ffffff, var(--btn2, #d9d0f5)); box-shadow:inset 0 3px 0 rgba(255,255,255,.8), 0 4px 0 var(--ink); }
+  a.btn.primary { background:linear-gradient(180deg, #fff1a8 0%, #ffd34d 45%, #f6b81c 100%); color:#3a2400; }
+  a.btn:active { transform:translateY(3px); box-shadow:inset 0 3px 0 rgba(255,255,255,.8), 0 1px 0 var(--ink); }
+  #mais h2 { font-size:26px; line-height:1.15; }
+  #maisRedes { margin-top:10px; }
+  #maisRedes a { flex:1 1 0; }
+  .redes-t { font-family:var(--display); font-size:18px; margin-top:20px; }
+  #convite { margin-top:8px; padding-top:8px; border-top:3px solid rgba(0,0,0,.2); }
+  #convite .t { font-family:var(--display); font-size:17px; }
+  #convite .jogo { margin-top:8px; }
+  #convite .link { padding:8px 8px 0; }
+  /* com o convite, o resultado fica mais compacto para caber sem rolar */
+  #over .card:has(#convite:not([hidden])) { padding:16px 18px 14px; }
+  #over .card:has(#convite:not([hidden])) .big { font-size:64px; margin:4px 0; }
+  #over .card:has(#convite:not([hidden])) .bar:empty { display:none; }
+  #over .card:has(#convite:not([hidden])) .pct { font-size:19px; min-height:0; }
+  #over .card:has(#convite:not([hidden])) .row { margin-top:12px; flex-wrap:nowrap; }
+  #over .card:has(#convite:not([hidden])) .row button:not(.link) { font-size:16px; padding:10px 8px 9px; }
+  #over .card:has(#convite:not([hidden])) .row.slim { margin-top:8px; }
+  #over .card:has(#convite:not([hidden])) .row .link { padding:4px; }
+  #convite .jogo img { width:48px; height:48px; }
+  #convite .jogo .txt { font-size:13px; }
+
   /* ---------- tema CapiWisp! (só com ?capi) ---------- */
   html.capi { --bg:#1d3b2a; --ink:#2e1a0c; --fg:#fffaf0; --muted:#f1dcb8; --violet:#d9a46a; --violet-d:#8a5528; --btn2:#f1dcb8; }
   html.capi .screen.dim { background:radial-gradient(ellipse at 50% 45%, rgba(20,50,40,.35), rgba(16,38,30,.78)); }
@@ -327,6 +356,7 @@
       <button data-go="skinsScr"><span class="well c3"><svg class="ico"><use href="#i-palette"/></svg></span><span data-t>Loja</span></button>
       <button data-go="help"><span class="well c4"><svg class="ico"><use href="#i-help"/></svg></span><span data-t>Ajuda</span></button>
     </nav>
+    <button class="link" id="maisBtn" data-go="mais" data-t>Mais jogos</button>
     <button class="link" id="adPrivacy" hidden data-t>Privacidade dos anúncios</button>
   </div>
 </div>
@@ -389,6 +419,16 @@
   </div>
 </div>
 
+<div id="mais" class="screen dim">
+  <div class="card">
+    <h2 id="maisTitulo" data-t>Já conhece nossos outros jogos?</h2>
+    <div id="maisLista"></div>
+    <div class="redes-t" id="maisSiga" data-t>Siga o Capi</div>
+    <div class="row" id="maisRedes"></div>
+    <div class="row"><button class="ghost" data-back data-t>Voltar</button></div>
+  </div>
+</div>
+
 <div id="over" class="screen dim">
   <div class="card">
     <div class="sub" id="overDay"></div>
@@ -409,6 +449,11 @@
     <div class="row slim">
       <button class="link" data-go="rank" data-t>Ranking</button>
       <button class="link" id="menuBtn" data-t>Menu</button>
+    </div>
+    <div id="convite" hidden>
+      <div class="t" data-t>Já conhece nossos outros jogos?</div>
+      <div id="conviteJogo"></div>
+      <button class="link" id="conviteNao" data-t>Agora não</button>
     </div>
   </div>
 </div>
