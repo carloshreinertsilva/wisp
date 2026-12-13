@@ -71,7 +71,7 @@ function animColor(c, t, q = 1) {
   const h = (v) => Math.round(v / q) * q;
   if (c === 'rainbow') return `hsl(${h((t * 3) % 360)} 90% 65%)`;
   if (c === 'aurora') return `hsl(${h(225 + 75 * Math.sin(t / 45))} 85% 68%)`;
-  if (c === 'ember') return `hsl(${h(18 + 16 * Math.sin(t / 7))} 100% ${58 + Math.round(6 * Math.sin(t / 3))}%)`;
+  if (c === 'ember') return `hsl(${h(18 + 16 * Math.sin(t / 7))} 100% ${58 + (q > 1 ? 0 : Math.round(6 * Math.sin(t / 3)))}%)`;
   return c;
 }
 function skinColor(id, t) {
@@ -210,16 +210,16 @@ function drawTrail(g, pts, id, col, t, k = 1) {
   } else if (id === 'arco') {
     for (let i = 0; i < n; i++) {
       const tt = (i + 1) / n;
-      g.globalAlpha = 0.5 * tt; g.fillStyle = `hsl(${(i * 14 + t * 4) % 360} 95% 62%)`;
-      g.beginPath(); g.arc(pts[i].x, pts[i].y, R * (0.25 + 0.6 * tt) * k, 0, 7); g.fill();
+      g.globalAlpha = 0.5 * tt;
+      bola(g, pts[i].x, pts[i].y, R * (0.25 + 0.6 * tt) * k, `hsl(${Math.round(i * 14 + t * 4) % 360 & ~3} 95% 62%)`);
     }
   } else {
     // luz (padrão) e a base dos outros
     const m = Math.min(16, n), base = id === 'luz' ? 0.22 : 0.13;
     for (let i = n - m; i < n; i++) {
       const tt = (i - (n - m) + 1) / m;
-      g.globalAlpha = base * tt; g.fillStyle = col;
-      g.beginPath(); g.arc(pts[i].x, pts[i].y, R * (0.3 + 0.55 * tt) * k, 0, 7); g.fill();
+      g.globalAlpha = base * tt;
+      bola(g, pts[i].x, pts[i].y, R * (0.3 + 0.55 * tt) * k, col);
     }
     if (id === 'faisca') {
       g.lineCap = 'round'; g.lineWidth = 1.6;
@@ -276,7 +276,7 @@ if (!owned('skin', skin)) skin = 'classico';
 // ---------- elementos ----------
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
-const ctx = canvas.getContext('2d');
+const ctx = canvas.getContext('2d', { alpha: false });   // opaco: a tela não precisa ser misturada com o fundo da página
 const mainCtx = ctx;
 const screens = {};
 for (const id of ['start', 'over', 'cont', 'ad', 'rank', 'stats', 'skinsScr', 'help', 'mais']) screens[id] = $(id);
@@ -325,9 +325,11 @@ function resetAttract() {
 function stepAttract() {
   if (!attract) return;
   let lead = -1, leadY = H / 2;
+  attract.px = attract.camX; attract.py = attract.camY;
   for (const g of attract.ghosts) {
+    g.r.px = g.r.x; g.r.py = g.r.y;
     if (g.rec.nick) leaderHist(g);
-    if (g.step()) { burst(g.r.x, g.r.y, skinColor(g.rec.skin, frameT), 6, 2.2, 0.3); attract.marks.push({ x: g.r.x, y: g.r.y }); }
+    if (g.step()) { burst(g.r.x, g.r.y, ghostColor(g.rec.skin, frameT), 6, 2.2, 0.3); attract.marks.push({ x: g.r.x, y: g.r.y }); }
     if (!g.dead && !g.gone && g.r.x > lead) { lead = g.r.x; leadY = g.r.y; }
   }
   if (lead < 0) { if (++attract.wait > 90) resetAttract(); return; }
@@ -342,6 +344,14 @@ const bootT0 = performance.now();
 const bootDone = Promise.all([
   document.fonts ? Promise.all([document.fonts.load('40px "Lilita One"'), document.fonts.load('600 16px Fredoka')]).catch(() => {}) : null,
 ]).then(() => new Promise((r) => setTimeout(r, Math.max(0, 1100 - (performance.now() - bootT0)))));
+// os primeiros quadros da lagoa são os mais pesados (blocos e carimbos ainda por desenhar):
+// saem por trás da tela de abertura, que só some depois de alguns quadros seguidos em dia (ou 0,7 s)
+const assentar = () => new Promise((ok) => {
+  const t0 = performance.now(); let ant = t0, bons = 0;
+  const f = (n) => { bons = n - ant < 25 ? bons + 1 : 0; ant = n; if (bons >= 8 || performance.now() - t0 > 700) ok(); else requestAnimationFrame(f); };
+  requestAnimationFrame(f);
+  setTimeout(ok, 900);   // app em segundo plano: sem quadros, segue assim mesmo
+});
 function hideLoading() {
   const l = $('loading'); if (!l) return;
   l.classList.add('done');
@@ -349,24 +359,23 @@ function hideLoading() {
 }
 async function load() {
   $('dayLabel').textContent = `${t('Caverna #{n}', { n: DAY_NUM })} · ${fmtDay(DAY)}`;
-  let real = [];
-  if (net.online()) {
-    try { real = await net.fetchGhosts(DAY, GEN_VERSION, CONFIG.ghostLimit); }
-    catch (e) { console.warn('Falha ao buscar fantasmas', e); }
-  }
   // líderes da temporada: a melhor corrida de hoje de cada um, sempre na caverna e com nome
-  let leaders = [];
-  if (net.online()) {
-    try { leaders = await net.fetchLeaderGhosts(DAY, GEN_VERSION); }
-    catch (e) { console.warn('Sem fantasmas dos líderes', e); }
-  }
+  const [real, leaders] = net.online() ? await Promise.all([
+    net.fetchGhosts(DAY, GEN_VERSION, CONFIG.ghostLimit).catch((e) => { console.warn('Falha ao buscar fantasmas', e); return []; }),
+    net.fetchLeaderGhosts(DAY, GEN_VERSION).catch((e) => { console.warn('Sem fantasmas dos líderes', e); return []; }),
+  ]) : [[], []];
   const lk = (r) => `${r.death_frame}:${r.inputs.length}:${r.distance}`, lset = new Set(leaders.map(lk));
   pool = real.filter((r) => !lset.has(lk(r)));
   // Modo demo (ou dia com poucos jogadores): completa com bots, que nunca entram no ranking online.
   const want = net.online() ? Math.min(CONFIG.botFill ?? 150, CONFIG.ghostLimit) : CONFIG.ghostLimit;
   const nBots = Math.max(0, want - real.length);
   const botCount = Number(params.get('bots')) || nBots;
-  for (let i = 0; i < botCount; i++) pool.push(makeBot(cave, hashStr(DAY) + i * 7919));
+  // em fatias curtas, para a tela de abertura não congelar
+  let fatia = performance.now();
+  for (let i = 0; i < botCount; i++) {
+    pool.push(makeBot(cave, hashStr(DAY) + i * 7919));
+    if (performance.now() - fatia > 6) { await new Promise((ok) => setTimeout(ok)); fatia = performance.now(); }
+  }
   pool.sort(() => Math.random() - 0.5);
   pool.unshift(...leaders);   // na frente: entram sempre e são desenhados
   $('ghostLabel').textContent = net.online()
@@ -380,6 +389,7 @@ async function load() {
   updateBest();
   refreshCurve();
   await bootDone;
+  await assentar();
   show('start');
   hideLoading();
 }
@@ -1195,7 +1205,7 @@ function tick() {
   if (run.mag > 0) run.mag--;
   if (player.ev) gotPower(player.ev);
   trail.push({ x: player.x, y: player.y }); if (trail.length > TRAIL_N) trail.shift();
-  if (frameT % 3 === 0) spark(player.x - R, player.y + (Math.random() - 0.5) * R, skinColor(skin, frameT));
+  if (player.f % 3 === 0) spark(player.x - R, player.y + (Math.random() - 0.5) * R, ghostColor(skin, frameT, 10));
   collectItems();
   for (const g of ghosts) {
     if (player.f <= GHOST_LAG) break;
@@ -1203,7 +1213,7 @@ function tick() {
     if (g.step()) {
       ghostDeaths++;
       if (!g.show) continue;   // fantasma não desenhado: conta, mas não solta efeito
-      burst(g.r.x, g.r.y, skinColor(g.rec.skin, frameT), 7, 2.5, 0.35);
+      burst(g.r.x, g.r.y, ghostColor(g.rec.skin, frameT), 7, 2.5, 0.35);
       particles.push({ kind: 'soul', x: g.r.x, y: g.r.y, vx: 0.4 + UPX * 0.9, vy: UPY * 0.9, life: 70, color: ghostColor(g.rec.skin, frameT), alpha: 0.5 });
       deathMarks.push({ x: g.r.x, y: g.r.y });
       sfx('ghost', 70);
@@ -1249,8 +1259,8 @@ function collectItems() {
     if (run.mag > 0 && dx * dx + dy * dy > (R + ITEM_R) ** 2) particles.push({ kind: 'fly', item: it.kind, x: it.x, y: it.y, life: 14, max: 14, alpha: 1 });
     if (it.kind === 'xp') {
       run.xp += ITEM_XP;
-      burst(it.x, it.y, '#7af0ff', 14, 3, 0.9);
-      pops.push({ x: it.x, y: it.y, text: `+${ITEM_XP} XP`, color: '#7af0ff', t: 0 });
+      burst(it.x, it.y, '#e08cff', 14, 3, 0.9);
+      pops.push({ x: it.x, y: it.y, text: `+${ITEM_XP} XP`, color: '#f0b3ff', t: 0 });
       sfx('gem');
     } else {
       run.coins++;
@@ -1414,9 +1424,9 @@ function render() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0;
-  if (shake) shake *= 0.88; if (shake < 0.5) shake = 0;
+  if (shake) shake *= 0.88 ** dF; if (shake < 0.5) shake = 0;
   const focusX = DEBUG && window.__camX != null ? window.__camX : showcase ? attract.camX : player.x;
-  let camX, topY, botY;
+  let camX, topY, botY, world;   // world(): põe o desenho em coordenadas do mundo
   if (VERT) {
     // sobe pela tela: o jogador fica a ~30% do rodapé e o resto da tela, acima dele, é o que vem pela frente.
     // camX é o ponto do mundo na borda de baixo da tela. No menu o enxame passa entre a logo e o texto.
@@ -1424,27 +1434,34 @@ function render() {
     camX = focusX - (ch * below) / s;
     const half = cw / 2 / s;
     const want = half >= H / 2 ? H / 2 : Math.max(half - 30, Math.min(H - half + 30, showcase ? attract.camY : player.y));
-    camYv += (want - camYv) * (state === 'ready' || state === 'armed' ? 1 : 0.08);
+    camYv += (want - camYv) * (state === 'ready' || state === 'armed' ? 1 : 1 - 0.92 ** dF);
     topY = camYv - half - 40; botY = camYv + half + 40;
     Object.assign(cam, { s, camX, camY: camYv, offY: 0, sx, sy });
-    ctx.fillStyle = paletteAt(camX + vw / 2).rock; ctx.fillRect(0, 0, cw, ch);
+    if (!CAPI) { ctx.fillStyle = paletteAt(camX + vw / 2).rock; ctx.fillRect(0, 0, cw, ch); }
     // o avanço (x) sobe pela tela; segurar (y menor) vai para a direita
-    ctx.setTransform(0, -dpr * s, -dpr * s, 0, dpr * (cw / 2 + camYv * s + sx), dpr * (ch + camX * s + sy));
+    world = () => ctx.setTransform(0, -dpr * s, -dpr * s, 0, dpr * (cw / 2 + camYv * s + sx), dpr * (ch + camX * s + sy));
   } else {
     // no menu o enxame passa rente à esquerda, longe da logo e do botão
     const lead = showcase ? vw * 0.1 : Math.min(vw * 0.3, 90 + vw * 0.08);
     camX = focusX - lead;
     Object.assign(cam, { s, camX, camY: H / 2, offY, sx, sy });
-    ctx.fillStyle = paletteAt(camX + vw / 2).rock; ctx.fillRect(0, 0, cw, ch);
-    ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (sx - camX * s), dpr * (offY + sy));
+    if (!CAPI) { ctx.fillStyle = paletteAt(camX + vw / 2).rock; ctx.fillRect(0, 0, cw, ch); }
+    world = () => ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (sx - camX * s), dpr * (offY + sy));
     topY = -offY / s - 20; botY = H + offY / s + 20;
   }
 
+  world();
+  // faixa lateral do mundo que a câmera alcança (a lagoa é desenhada em blocos dessa altura)
+  const half = cw / 2 / s;
+  const lo = !VERT ? topY : half >= H / 2 ? H / 2 - half - 24 : -54, hi = !VERT ? botY : half >= H / 2 ? H / 2 + half + 24 : H + 54;
   if (CAPI) {
-    drawLagoon(ctx, cave, camX, vw, topY, botY, frameT);
-    if (state === 'playing' && frameT % 5 === 0) addWake(player.x, player.y, frameT);
-    let nw = 0;
-    if (frameT % 9 === 0) for (const g of gl) if (!g.dead && !g.gone && (showcase || g.show) && g.r.x > camX && g.r.x < camX + vw && nw++ < 14) addWake(g.r.x, g.r.y, frameT, 0.55);
+    drawLagoon(ctx, cave, { s, camX, camY: camYv, offY, sx, sy, dpr, cw, ch, vw, vert: VERT, lo, hi, topY, botY, world }, frameT);
+    if (frameT !== wakeT) {
+      wakeT = frameT;
+      if (state === 'playing' && frameT % 5 === 0) addWake(player.x, player.y, frameT);
+      let nw = 0;
+      if (frameT % 9 === 0) for (const g of gl) if (!g.dead && !g.gone && (showcase || g.show) && g.r.x > camX && g.r.x < camX + vw && nw++ < 14) addWake(g.r.x, g.r.y, frameT, 0.55);
+    }
     drawWakes(ctx, frameT);
   } else drawCave(ctx, cave, camX, vw, topY, botY, frameT);
 
@@ -1461,7 +1478,7 @@ function render() {
   // obstáculos
   for (let k = cave.firstObsFrom(camX - 40); k < cave.obs.length; k++) {
     const o = cave.obs[k]; if (o.x > camX + vw) break;
-    if (CAPI) drawLagoonObstacle(ctx, o, topY, botY, frameT); else drawObstacle(ctx, o, topY, botY);
+    if (CAPI) drawLagoonObstacle(ctx, o, lo, hi, frameT); else drawObstacle(ctx, o, topY, botY);
   }
 
   // cemitério: onde fantasmas morreram nesta partida
@@ -1479,7 +1496,7 @@ function render() {
     const it = items.list[k];
     if (it.x > camX + vw + 20) break;
     if (got && got.has(k)) continue;
-    if (it.kind === 'xp') drawGem(it.x, it.y + Math.sin(frameT / 14 + it.x) * 2);
+    if (it.kind === 'xp') drawGem(it.x, it.y + Math.sin(frameT / 14 + it.x) * 2, 1, 0.5 + 0.5 * Math.sin(frameT / 11 + it.x) || 0.01);
     else drawCoin(it.x, it.y, Math.cos(frameT / 9 + it.x * 0.05));
   }
   // poderes especiais
@@ -1514,15 +1531,18 @@ function render() {
     const col = skinColor(skin, frameT);
     // encolhido: diminui rápido e volta piscando no fim
     const mk = player.mini > 0 ? (player.mini < 50 && Math.floor(frameT / 5) % 2 ? 0.8 : MINI_K + 0.1) : 1;
-    drawTrail(ctx, trail, trailId, col, frameT, mk);
+    drawTrail(ctx, trail, trailId, ghostColor(skin, frameT, 10), frameT, mk);
     ctx.globalAlpha = 1;
     if (run.mag > 0) {
       ctx.strokeStyle = 'rgba(255,107,107,.35)'; ctx.lineWidth = 2; ctx.setLineDash([4, 6]);
       ctx.beginPath(); ctx.arc(player.x, player.y, MAG_REACH * (0.55 + 0.45 * ((frameT % 40) / 40)), 0, 7); ctx.stroke(); ctx.setLineDash([]);
     }
-    const halo = ctx.createRadialGradient(player.x, player.y, R * 0.6, player.x, player.y, R * 3.4);
-    halo.addColorStop(0, player.mini > 0 ? 'rgba(92,240,168,.45)' : 'rgba(255,255,255,.34)'); halo.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(player.x, player.y, R * 3.4, 0, 7); ctx.fill();
+    const halo = carimbo(player.mini > 0 ? 'halo-mini' : 'halo', R * 7, (g) => {
+      const gr = g.createRadialGradient(0, 0, R * 0.6, 0, 0, R * 3.4);
+      gr.addColorStop(0, player.mini > 0 ? 'rgba(92,240,168,.45)' : 'rgba(255,255,255,.34)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(0, 0, R * 3.4, 0, 7); g.fill();
+    });
+    ctx.drawImage(halo, player.x - R * 3.5, player.y - R * 3.5, R * 7, R * 7);
     const blink = player.inv > 0 && Math.floor(frameT / 4) % 2;
     if (!blink) drawWisp(player.x, player.y, col, player.vy, true, mk, frameT);
   }
@@ -1544,7 +1564,7 @@ function render() {
       ctx.globalAlpha = 1;
       if (p.item === 'xp') drawGem(p.x, p.y, 0.8); else drawCoin(p.x, p.y, 1, 0.8);
     } else {
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.size || 2, 0, 7); ctx.fill();
+      bola(ctx, p.x, p.y, p.size || 2, p.color);
     }
   }
   ctx.globalAlpha = 1;
@@ -1558,7 +1578,7 @@ function render() {
     const [lx, ly] = toScreen(L.x, cave.botAt(L.x) - 12);
     ctx.fillText(`${L.m} m`, lx, VERT ? ly - 6 : ly);
   }
-  for (const p of pops) p.t++;
+  for (const p of pops) p.t += dF;
   pops = pops.filter((p) => p.t < 50);
   for (const p of pops) {
     const [px, py] = toScreen(p.x, p.y);
@@ -1591,10 +1611,8 @@ function render() {
   }
   if (!showcase && !run.crashed) drawYou(s);
   // vinheta
-  const vg = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.35, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.45)');
-  ctx.fillStyle = vg; ctx.fillRect(0, 0, cw, ch);
-  if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash})`; ctx.fillRect(0, 0, cw, ch); flash *= 0.85; if (flash < 0.02) flash = 0; }
+  ctx.drawImage(vinheta(), 0, 0, cw, ch);
+  if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash})`; ctx.fillRect(0, 0, cw, ch); flash *= 0.85 ** dF; if (flash < 0.02) flash = 0; }
 
   const top = Math.max(14, offY * 0.5 - 34);
   if (state === 'playing' || state === 'countdown' || state === 'dead') {
@@ -1635,33 +1653,52 @@ function hudCounts(cx, y) {
   const wa = ctx.measureText(a).width, wb = ctx.measureText(b).width;
   const w = 18 + wa + 22 + 18 + wb;
   let x = cx - w / 2;
-  ctx.save(); ctx.translate(x + 7, y - 6); drawGem(0, 0, 0.8); ctx.restore();
+  ctx.save(); ctx.translate(x + 7, y - 6); drawGem(0, 0, 0.62, 0, false); ctx.restore();
   x += 18; ctx.textAlign = 'left';
-  ctx.strokeStyle = '#1a1230'; ctx.lineWidth = 4; ctx.strokeText(a, x, y); ctx.fillStyle = '#b6f6ff'; ctx.fillText(a, x, y);
+  ctx.strokeStyle = '#1a1230'; ctx.lineWidth = 4; ctx.strokeText(a, x, y); ctx.fillStyle = '#f3c4ff'; ctx.fillText(a, x, y);
   x += wa + 22;
   ctx.save(); ctx.translate(x + 7, y - 6); drawCoin(0, 0, 1, 0.9); ctx.restore();
   x += 18;
   ctx.strokeText(b, x, y); ctx.fillStyle = '#ffe28a'; ctx.fillText(b, x, y);
 }
-function drawGem(x, y, k = 1) {
-  const g = ctx;
-  g.save(); g.translate(x, y); g.scale(k, k);
-  g.fillStyle = 'rgba(122,240,255,.22)'; g.beginPath(); g.arc(0, 0, 13, 0, 7); g.fill();
-  g.beginPath(); g.moveTo(0, -9); g.lineTo(7, 0); g.lineTo(0, 9); g.lineTo(-7, 0); g.closePath();
-  g.fillStyle = '#7af0ff'; g.fill();
-  g.lineWidth = 2; g.strokeStyle = '#1a6f86'; g.stroke();
-  g.beginPath(); g.moveTo(0, -9); g.lineTo(2.5, 0); g.lineTo(0, 9); g.lineTo(-7, 0); g.closePath();
-  g.fillStyle = 'rgba(255,255,255,.55)'; g.fill();
-  g.restore();
+// cristal de XP: as águas vão do azul ao verde, ao laranja e ao roxo, então ele não depende só da cor:
+// violeta vivo, contorno branco grosso, borda escura por fora e um brilho que pulsa
+const GEM_W = 48;
+function drawGem(x, y, k = 1, pulso = 0, vert = VERT) {   // vert: o desenho está com o mundo girado
+  const w = GEM_W * k;
+  if (pulso) {
+    const a0 = ctx.globalAlpha, q = w * (0.9 + 0.2 * pulso);
+    ctx.globalAlpha = a0 * (0.6 + 0.4 * pulso);
+    ctx.drawImage(carimbo('cristal-brilho', GEM_W, paintGemGlow), x - q / 2, y - q / 2, q, q);
+    ctx.globalAlpha = a0;
+  }
+  ctx.drawImage(carimbo(vert ? 'cristal-v' : 'cristal', GEM_W, (g) => paintGem(g, vert)), x - w / 2, y - w / 2, w, w);
+}
+function paintGemGlow(g) {
+  const gr = g.createRadialGradient(0, 0, 6, 0, 0, 23);
+  gr.addColorStop(0, 'rgba(255,255,255,.85)'); gr.addColorStop(0.45, 'rgba(255,225,255,.4)'); gr.addColorStop(1, 'rgba(255,225,255,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 23, 0, 7); g.fill();
+}
+function paintGem(g, vert) {
+  if (vert) g.rotate(-Math.PI / 2);   // em pé na tela nos dois modos
+  const losango = () => { g.beginPath(); g.moveTo(0, -11); g.lineTo(8.5, 0); g.lineTo(0, 11); g.lineTo(-8.5, 0); g.closePath(); };
+  g.lineJoin = 'round';
+  losango(); g.strokeStyle = '#2a0f45'; g.lineWidth = 8; g.stroke();
+  g.strokeStyle = '#fff'; g.lineWidth = 4.5; g.stroke();
+  g.fillStyle = '#c43cff'; g.fill();
+  // facetas
+  g.fillStyle = '#f2b5ff'; g.beginPath(); g.moveTo(0, -11); g.lineTo(0, 0); g.lineTo(-8.5, 0); g.closePath(); g.fill();
+  g.fillStyle = '#dd7bff'; g.beginPath(); g.moveTo(0, -11); g.lineTo(8.5, 0); g.lineTo(0, 0); g.closePath(); g.fill();
+  g.fillStyle = '#8f1fd0'; g.beginPath(); g.moveTo(0, 11); g.lineTo(8.5, 0); g.lineTo(0, 0); g.closePath(); g.fill();
 }
 function drawCoin(x, y, spin = 1, k = 1) {
-  const g = ctx, sx = Math.max(0.25, Math.abs(spin));
-  g.save(); g.translate(x, y); g.scale(k, k);
-  if (VERT) g.scale(1, sx); else g.scale(sx, 1);
+  const sx = Math.max(0.25, Math.abs(spin)), w = 18 * k * (VERT ? 1 : sx), h = 18 * k * (VERT ? sx : 1);
+  ctx.drawImage(carimbo('moeda', 18, paintCoin), x - w / 2, y - h / 2, w, h);
+}
+function paintCoin(g) {
   g.beginPath(); g.arc(0, 0, 7.5, 0, 7);
   g.fillStyle = '#ffd34d'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#a8740a'; g.stroke();
   g.beginPath(); g.arc(-1.5, -1.5, 2.4, 0, 7); g.fillStyle = 'rgba(255,255,255,.7)'; g.fill();
-  g.restore();
 }
 
 // texto grande com contorno e relevo, no estilo da logo
@@ -1674,7 +1711,7 @@ function hudText(t, x, y, size) {
 }
 
 function drawBanners(top) {
-  for (const b of banners) b.t++;
+  for (const b of banners) b.t += dF;
   const short = (b) => b.kind === 'meter' || b.kind === 'pct';
   banners = banners.filter((b) => b.t < (short(b) ? 70 : 130));
   for (const b of banners) {
@@ -1803,10 +1840,42 @@ function wispSprite(color, scale, phase) {
   sprites.set(key, sp);
   return sp;
 }
+// figuras pequenas e repetidas (moeda, cristal, bolinhas): desenhadas uma vez e carimbadas
+const carimbos = new Map();
+let carimboK = 0;
+function carimbo(key, w, draw) {
+  const K = dpr * cam.s;
+  if (K !== carimboK || carimbos.size > 400) { carimbos.clear(); carimboK = K; }
+  let c = carimbos.get(key);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = c.height = Math.ceil(w * K);
+    const g = c.getContext('2d'); g.setTransform(c.width / w, 0, 0, c.width / w, c.width / 2, c.width / 2);
+    draw(g); carimbos.set(key, c);
+  }
+  return c;
+}
+// bolinha lisa; fora da tela do jogo (prévia da loja) desenha direto
+function bola(g, x, y, r, color) {
+  if (g !== ctx) { g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); return; }
+  const c = carimbo('o' + color, 24, (b) => { b.fillStyle = color; b.beginPath(); b.arc(0, 0, 11, 0, 7); b.fill(); });
+  const w = (24 / 11) * r;
+  g.drawImage(c, x - w / 2, y - w / 2, w, w);
+}
+// escurecido das beiradas da tela: uma imagem pequena esticada, em vez de um degradê refeito em todo quadro
+let vinhetaC = null;
+function vinheta() {
+  const w = Math.ceil(cw / 4), h = Math.ceil(ch / 4);
+  if (vinhetaC && vinhetaC.width === w && vinhetaC.height === h) return vinhetaC;
+  vinhetaC = document.createElement('canvas'); vinhetaC.width = w; vinhetaC.height = h;
+  const g = vinhetaC.getContext('2d'), vg = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.45)');
+  g.fillStyle = vg; g.fillRect(0, 0, w, h);
+  return vinhetaC;
+}
 // cor do fantasma: o arco-íris anda em 12 tons, para caber no cache
-function ghostColor(id, t) {
+function ghostColor(id, t, q = 30) {
   const s = skinById[id] || SKINS[0];
-  return animColor(s.color, t, 30);
+  return animColor(s.color, t, q);
 }
 function drawWispFast(x, y, color, vy, scale, t) {
   const phase = Math.floor(((t / 5) / (Math.PI * 2)) * TAIL_PHASES) % TAIL_PHASES;
@@ -1819,31 +1888,48 @@ function drawWispFast(x, y, color, vy, scale, t) {
 }
 
 // ---------- laço principal ----------
-let last = performance.now(), acc = 0;
+// A simulação anda sempre em passos de 1/60 s (o ranking depende disso), mas a tela pode ser de 60, 90
+// ou 120 Hz. Entre um passo e outro o desenho adianta cada um pela última velocidade: sem isso, numa
+// tela de 90 Hz o canal andava dois quadros e parava um, e parecia engasgado.
+let last = performance.now(), acc = 0, fxAcc = 0, wakeT = -1;
 const STEP = 1000 / FPS;
+let dF = 1;   // tempo deste quadro, em passos de 1/60 s (efeitos que não são da simulação)
+function adianta(objs, a) {
+  const saved = [];
+  for (const o of objs) {
+    const dx = o.x - o.px, dy = o.y - o.py;
+    if (!(Math.abs(dx) < 12 && Math.abs(dy) < 12)) continue;   // sem posição anterior, ou acabou de reviver
+    saved.push(o, o.x, o.y); o.x += dx * a; o.y += dy * a;
+  }
+  return () => { for (let i = 0; i < saved.length; i += 3) { saved[i].x = saved[i + 1]; saved[i].y = saved[i + 2]; } };
+}
 function loop(now) {
-  const dt = Math.min(100, now - last); last = now;
-  frameT++;
+  let dt = Math.min(100, Math.max(0, now - last)); last = now;
+  if (Math.abs(dt - STEP) < 0.4) dt = STEP;   // tela de 60 Hz: um passo certinho por quadro
+  dF = dt / STEP;
+  fxAcc += dF;
+  const fx = Math.floor(fxAcc + 1e-6); fxAcc -= fx; frameT += fx;
   if (DEBUG && window.__paused) { acc = 0; } else if (state === 'playing') {
     acc += dt * timeScale();
-    while (acc >= STEP) { tick(); acc -= STEP; if (state !== 'playing') { acc = 0; break; } }
+    while (acc >= STEP - 1e-6) { tick(); acc -= STEP; if (state !== 'playing') { acc = 0; break; } }
   } else if (state === 'countdown') {
     const before = Math.ceil(countdownT / 30);
-    countdownT -= dt / STEP;
+    countdownT -= dF;
     if (Math.ceil(countdownT / 30) !== before && countdownT > 0) sfx('count');
     if (countdownT <= 0) { countdownT = 0; state = 'playing'; acc = 0; }
   } else if (state === 'ready') {
     acc += dt;
-    while (acc >= STEP) { stepAttract(); acc -= STEP; }
+    while (acc >= STEP - 1e-6) { stepAttract(); acc -= STEP; }
   }
   for (const p of particles) {
-    if (p.kind === 'fly') { p.life--; const k = 1 - p.life / p.max; p.x += (player.x - p.x) * (0.25 + 0.5 * k); p.y += (player.y - p.y) * (0.25 + 0.5 * k); continue; }
-    p.x += p.vx; p.y += p.vy; p.life--;
+    p.life -= dF;
+    if (p.kind === 'fly') { const k = 1 - Math.max(0, p.life) / p.max, q = 1 - (0.75 - 0.5 * k) ** dF; p.x += (player.x - p.x) * q; p.y += (player.y - p.y) * q; continue; }
+    p.x += (p.vx || 0) * dF; p.y += (p.vy || 0) * dF;
     // gravidade das partículas aponta para baixo NA TELA (no modo em pé, isso é +x no mundo)
-    if (p.kind === 'soul') { if (VERT) p.vx *= 0.99; else p.vy *= 0.99; }
-    else if (p.kind === 'ring') { p.r += (p.max - p.life) * 0.12 + 1.5; }
-    else if (p.kind === 'confetti') { p.vx -= UPX * 0.15; p.vy -= UPY * 0.15; if (VERT) p.vy *= 0.98; else p.vx *= 0.98; p.rot += 0.2; }
-    else if (!p.nograv) { p.vx -= UPX * 0.12; p.vy -= UPY * 0.12; }
+    if (p.kind === 'soul') { if (VERT) p.vx *= 0.99 ** dF; else p.vy *= 0.99 ** dF; }
+    else if (p.kind === 'ring') { p.r += ((p.max - p.life) * 0.12 + 1.5) * dF; }
+    else if (p.kind === 'confetti') { p.vx -= UPX * 0.15 * dF; p.vy -= UPY * 0.15 * dF; if (VERT) p.vy *= 0.98 ** dF; else p.vx *= 0.98 ** dF; p.rot += 0.2 * dF; }
+    else if (!p.nograv) { p.vx -= UPX * 0.12 * dF; p.vy -= UPY * 0.12 * dF; }
   }
   particles = particles.filter((p) => p.life > 0);
   if (particles.length > 700) particles.splice(0, particles.length - 700);
@@ -1858,12 +1944,14 @@ function loop(now) {
     });
   }
   if (player) {
-    // na câmera lenta a simulação anda menos de um passo por quadro: desenha entre os dois últimos passos
-    if (state === 'playing' && run.slow > 0 && player.px !== undefined) {
-      const a = acc / STEP, objs = [player, ...ghosts.map((g) => g.r)], saved = objs.map((o) => [o.x, o.y]);
-      for (const o of objs) if (o.px !== undefined) { o.x = o.px + (o.x - o.px) * a; o.y = o.py + (o.y - o.py) * a; }
-      render();
-      objs.forEach((o, i) => { o.x = saved[i][0]; o.y = saved[i][1]; });
+    const a = Math.max(0, acc / STEP);
+    if (state === 'playing') {
+      const volta = adianta([player, ...ghosts.filter((g) => g.show && !g.dead && !g.gone).map((g) => g.r)], a);
+      render(); volta();
+    } else if (state === 'ready' && attract) {
+      const at = attract, cx = at.camX, cy = at.camY, volta = adianta(at.ghosts.filter((g) => !g.dead && !g.gone).map((g) => g.r), a);
+      if (at.px !== undefined) { at.camX += (cx - at.px) * a; at.camY += (cy - at.py) * a; }
+      render(); volta(); at.camX = cx; at.camY = cy;
     } else render();
   }
   requestAnimationFrame(loop);
@@ -1997,7 +2085,7 @@ if (CapApp) {
 }
 
 // depuração: ?debug expõe o estado para testes automáticos
-if (params.has('debug')) window.__fdd = { cave, items, powers, input, get player() { return player; }, get run() { return run; }, get state() { return state; }, get ghosts() { return ghosts; }, get curve() { return curve; }, set curve(v) { curve = v; }, standingAt, streakInfo, get live() { return live; }, get attract() { return attract; },
+if (params.has('debug')) window.__fdd = { cam, cave, items, powers, input, get player() { return player; }, get run() { return run; }, get state() { return state; }, get ghosts() { return ghosts; }, get curve() { return curve; }, set curve(v) { curve = v; }, standingAt, streakInfo, get live() { return live; }, get attract() { return attract; },
   // avança n quadros de jogo na hora (testes com a aba em segundo plano)
   advance(n, pilot) { for (let i = 0; i < n && state === 'playing'; i++) { if (pilot) pilot(player, input); tick(); frameT++; } render(); } };
 

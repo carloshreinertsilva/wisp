@@ -25,12 +25,14 @@ export const phaseOf = (k) => PHASES[k % PHASES.length];
 const rgbCache = new Map();
 function rgb(hex) {
   let v = rgbCache.get(hex);
-  if (!v) { const n = parseInt(hex.slice(1), 16); v = [n >> 16, (n >> 8) & 255, n & 255]; rgbCache.set(hex, v); }
+  if (!v) { if (rgbCache.size > 600) rgbCache.clear(); const n = parseInt(hex.slice(1), 16); v = [n >> 16, (n >> 8) & 255, n & 255]; rgbCache.set(hex, v); }
   return v;
 }
 function mix(a, b, t) {
   const A = rgb(a), B = rgb(b);
-  return `rgb(${Math.round(A[0] + (B[0] - A[0]) * t)},${Math.round(A[1] + (B[1] - A[1]) * t)},${Math.round(A[2] + (B[2] - A[2]) * t)})`;
+  // sempre em hexadecimal: rgba() não entende "rgb(...)" e devolvia preto (a borda da lagoa escurecia na troca de fase)
+  const c = (i) => Math.round(A[i] + (B[i] - A[i]) * t);
+  return '#' + ((1 << 24) | (c(0) << 16) | (c(1) << 8) | c(2)).toString(16).slice(1);
 }
 export function rgba(hex, a) { const c = rgb(hex); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
 

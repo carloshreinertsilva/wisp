@@ -88,7 +88,7 @@ function eye(ctx, x, y, hr, closed, vert) {
 export function capiLogo(size = 128) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });   // na memória comum: trazer de volta da placa de vídeo travava a abertura
   const r = size * 0.2;
   g.translate(size * 0.62, size * 0.42);
   g.rotate(-0.35);
