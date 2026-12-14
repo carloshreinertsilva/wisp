@@ -2,6 +2,7 @@
 // O plugin nativo chega pelo Capacitor (window.Capacitor.Plugins.AdMob), sem bundler.
 import { CONFIG } from '../config.js';
 import { t } from './i18n.js';
+import { track, medirCampanhas } from './analytics.js';
 
 const Cap = window.Capacitor;
 export const native = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
@@ -23,15 +24,22 @@ let interstitialLoaded = false;
 
 function log(...a) { console.log('[ads]', ...a); }
 
+// Anúncio que não carregou (sem internet ou sem anúncio disponível): tenta de novo em 30 s, 1, 2, 4 e depois a cada 5 min.
+const falhas = {};
+function tentarDepois(tipo, fn) {
+  const n = falhas[tipo] = (falhas[tipo] || 0) + 1;
+  setTimeout(() => { if (!document.hidden) fn(); else document.addEventListener('visibilitychange', fn, { once: true }); }, Math.min(300, 15 * 2 ** n) * 1000);
+}
+
 async function loadRewarded() {
   if (!ready || !ids?.rewarded) return;
-  try { await AdMob.prepareRewardVideoAd({ adId: ids.rewarded, isTesting: testing }); rewardedLoaded = true; log('reward pronto'); }
-  catch (e) { rewardedLoaded = false; log('reward não carregou', e?.message); }
+  try { await AdMob.prepareRewardVideoAd({ adId: ids.rewarded, isTesting: testing }); rewardedLoaded = true; falhas.premiado = 0; log('reward pronto'); }
+  catch (e) { rewardedLoaded = false; log('reward não carregou', e?.message); if (!falhas.premiado) track('ad_load_fail', { tipo: 'premiado', motivo: e?.message }); tentarDepois('premiado', loadRewarded); }
 }
 async function loadInterstitial() {
   if (!ready || !ids?.interstitial) return;
-  try { await AdMob.prepareInterstitial({ adId: ids.interstitial, isTesting: testing }); interstitialLoaded = true; }
-  catch (e) { interstitialLoaded = false; log('intersticial não carregou', e?.message); }
+  try { await AdMob.prepareInterstitial({ adId: ids.interstitial, isTesting: testing }); interstitialLoaded = true; falhas.tela = 0; }
+  catch (e) { interstitialLoaded = false; log('intersticial não carregou', e?.message); if (!falhas.tela) track('ad_load_fail', { tipo: 'tela_cheia', motivo: e?.message }); tentarDepois('tela', loadInterstitial); }
 }
 
 // Consentimento (Google UMP: Europa e onde a lei pedir) → permissão de rastreamento no iPhone → SDK.
@@ -44,6 +52,8 @@ export async function initAds() {
     info = await AdMob.requestConsentInfo();
     if (info.status === 'REQUIRED' && info.isConsentFormAvailable) info = await AdMob.showConsentForm();
   } catch (e) { log('consentimento indisponível', e?.message); info = {}; }
+  if (info.status) medirCampanhas(info.status === 'NOT_REQUIRED');   // sem internet não há resposta: vale a última
+  ouvirReceita();
   try {
     if (platform === 'ios') {
       const t = await AdMob.trackingAuthorizationStatus();
@@ -54,6 +64,30 @@ export async function initAds() {
   } catch (e) { log('falha ao iniciar', e?.message); ready = false; }
   loadRewarded();
   loadInterstitial();
+}
+
+// Quanto cada anúncio rendeu (estimativa do AdMob, na hora da exibição) e os cliques em anúncio.
+// atual: onde no jogo o anúncio foi aberto.
+let atual = '';
+function ouvirReceita() {
+  for (const [tipo, pre] of [['premiado', 'onRewardedVideoAd'], ['tela_cheia', 'interstitialAd']]) {
+    AdMob.addListener(`${pre}Impression`, (d) => {
+      const value = (d?.valueMicros || 0) / 1e6;
+      track('ad_revenue', { tipo, onde: atual, value, currency: d?.currencyCode || 'USD', precisao: d?.precision });
+    });
+  }
+  AdMob.addListener('onRewardedVideoAdClicked', () => track('anuncio_clique', { tipo: 'premiado', onde: atual }));
+}
+// abriu (ou não) e fechou: tipo, lugar, quanto tempo ficou na tela e se ganhou a recompensa
+function medirAnuncio(tipo, onde, eventoAbriu) {
+  atual = onde;
+  const t0 = Date.now(); let abriu = 0;
+  const off = once(eventoAbriu, () => { abriu = Date.now(); track('ad_show', { tipo, onde, espera_ms: abriu - t0 }); });
+  return (ganhou) => {
+    off();
+    if (abriu) track('ad_close', { tipo, onde, seconds: Math.round((Date.now() - abriu) / 1000), ganhou });
+    else track('ad_show_fail', { tipo, onde });
+  };
 }
 
 // Existe um vídeo de reviver pronto? (no site, sempre: é o anúncio simulado)
@@ -86,14 +120,14 @@ function watchdog(showedEvent, finish) {
 }
 
 // Mostra o vídeo com recompensa. Resolve true se a pessoa ganhou a recompensa (assistiu até o fim).
-export function showRewarded(fakeAd) {
+export function showRewarded(fakeAd, onde) {
   if (!native) return fakeAd(3, t('Vídeo com recompensa: reviver')).then(() => true);
   if (!rewardedLoaded) return Promise.resolve(false);
   rewardedLoaded = false;
   return new Promise((resolve) => {
     let earned = false, done = false;
-    const offs = [];
-    const finish = () => { if (done) return; done = true; offs.forEach((o) => o()); resolve(earned); loadRewarded(); };
+    const offs = [], fechou = medirAnuncio('premiado', onde, 'onRewardedVideoAdShowed');
+    const finish = () => { if (done) return; done = true; offs.forEach((o) => o()); fechou(earned); resolve(earned); loadRewarded(); };
     offs.push(once('onRewardedVideoAdReward', () => { earned = true; }));
     offs.push(once('onRewardedVideoAdDismissed', finish));
     offs.push(once('onRewardedVideoAdFailedToShow', finish));
@@ -105,12 +139,12 @@ export function showRewarded(fakeAd) {
 // Intersticial entre partidas. Sempre resolve (mostrando ou não).
 export function showInterstitial(fakeAd) {
   if (!native) return fakeAd(2, t('Intersticial entre partidas'));
-  if (!interstitialLoaded) { loadInterstitial(); return Promise.resolve(); }
+  if (!interstitialLoaded) { if (!falhas.tela) loadInterstitial(); return Promise.resolve(); }
   interstitialLoaded = false;
   return new Promise((resolve) => {
     let done = false;
-    const offs = [];
-    const finish = () => { if (done) return; done = true; offs.forEach((o) => o()); resolve(); loadInterstitial(); };
+    const offs = [], fechou = medirAnuncio('tela_cheia', 'entre_partidas', 'interstitialAdShowed');
+    const finish = () => { if (done) return; done = true; offs.forEach((o) => o()); fechou(); resolve(); loadInterstitial(); };
     offs.push(once('interstitialAdDismissed', finish));
     offs.push(once('interstitialAdFailedToShow', finish));
     offs.push(watchdog('interstitialAdShowed', finish));

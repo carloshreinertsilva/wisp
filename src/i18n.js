@@ -27,11 +27,11 @@ export const CAPI = !new URLSearchParams(location.search).has('classico');
 const SKIN_NAMES = new Set(['Fantasma', 'Ghost']); // nome de skin da loja: fica como está
 const CAPI_RULES = {
   pt: [[/ACENDENDO A CAVERNA/g, 'ENCHENDO A LAGOA'], [/CAVERNA/g, 'LAGOA'], [/Caverna/g, 'Lagoa'], [/caverna/g, 'lagoa'],
-    [/Fantasmas/g, 'Filhotes'], [/fantasmas/g, 'filhotes'], [/Fantasma/g, 'Filhote'], [/fantasma/g, 'filhote']],
+    [/Fantasmas/g, 'Filhotes'], [/fantasmas/g, 'filhotes'], [/Fantasma/g, 'Filhote'], [/fantasma/g, 'filhote'], [/ no ar$/, ' na água'], [/para voar$/, 'para subir']],
   en: [[/LIGHTING UP THE CAVE/g, 'FILLING THE POND'], [/CAVES/g, 'PONDS'], [/CAVE/g, 'POND'], [/Caves/g, 'Ponds'], [/Cave/g, 'Pond'], [/caves/g, 'ponds'], [/cave/g, 'pond'],
-    [/little ghost/g, 'little capy'], [/Ghosts/g, 'Pups'], [/ghosts/g, 'pups'], [/Ghost/g, 'Pup'], [/ghost/g, 'pup']],
+    [/little ghost/g, 'little capy'], [/Ghosts/g, 'Pups'], [/ghosts/g, 'pups'], [/Ghost/g, 'Pup'], [/ghost/g, 'pup'], [/ in the air$/, ' in the water'], [/Hold to fly$/, 'Hold to go up']],
   es: [[/ENCENDIENDO LA CUEVA/g, 'LLENANDO LA LAGUNA'], [/CUEVA/g, 'LAGUNA'], [/Cuevas/g, 'Lagunas'], [/Cueva/g, 'Laguna'], [/cuevas/g, 'lagunas'], [/cueva/g, 'laguna'],
-    [/Fantasmas/g, 'Cachorros'], [/fantasmas/g, 'cachorros'], [/Fantasma/g, 'Cachorro'], [/fantasma/g, 'cachorro']],
+    [/Fantasmas/g, 'Cachorros'], [/fantasmas/g, 'cachorros'], [/Fantasma/g, 'Cachorro'], [/fantasma/g, 'cachorro'], [/ en el aire$/, ' en el agua'], [/para volar$/, 'para subir']],
 };
 export function capi(s) {
   if (!CAPI || typeof s !== 'string' || SKIN_NAMES.has(s)) return s;

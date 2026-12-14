@@ -6,7 +6,9 @@ Uses the service account in PLAY_SERVICE_ACCOUNT_JSON (the secret's contents), l
 tool/play_verificar.py. For each language in distribution/ficha/<lang>/ it sends
 title.txt, short.txt and full.txt. Images come from loja/ (pt-BR), loja/en/ (en-US)
 and loja/es/ (es-419): the 512 icon (same for all), the 1024x500 feature graphic and
-the phone screenshots captura-1..5.png, which replace the ones already there.
+the phone screenshots captura-1..7.png, which replace the ones already there.
+The promo video is the YouTube link in distribution/ficha/<lang>/video.txt (optional; without
+the file, the video already in the listing is kept).
 Everything goes in one edit, committed at the end. Needs google-auth and requests.
 """
 import json
@@ -47,11 +49,18 @@ def main():
                 "shortDescription": (d / "short.txt").read_text(encoding="utf-8").strip(),
                 "fullDescription": (d / "full.txt").read_text(encoding="utf-8").strip(),
             }
+            video = d / "video.txt"
+            if video.exists():
+                corpo["video"] = video.read_text(encoding="utf-8").strip()
+            else:
+                atual = requests.get(f"{API}/edits/{edit}/listings/{lang}", headers=h, timeout=60)
+                if atual.ok and atual.json().get("video"):
+                    corpo["video"] = atual.json()["video"]
             ok(requests.put(f"{API}/edits/{edit}/listings/{lang}", headers=h, json=corpo, timeout=60), f"textos {lang}")
             print(f"{lang}: textos ok ({corpo['title']})")
             envios = [("icon", [RAIZ / "loja" / "icone-512.png"]),
                       ("featureGraphic", [imgs / "destaque-1024x500.png"]),
-                      ("phoneScreenshots", [imgs / f"captura-{i}.png" for i in range(1, 6)])]
+                      ("phoneScreenshots", [imgs / f"captura-{i}.png" for i in range(1, 8)])]
             for tipo, arqs in envios:
                 ok(requests.delete(f"{API}/edits/{edit}/listings/{lang}/{tipo}", headers=h, timeout=60), f"apagar {tipo} {lang}")
                 for a in arqs:

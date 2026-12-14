@@ -43,10 +43,10 @@ Escolha a cor do seu fantasma. Ela aparece para todos que jogarem depois de voc�
 ## Gráficos (pasta loja/)
 - Ícone 512×512: `icone-512.png`
 - Imagem de destaque 1024×500: `destaque-1024x500.png`
-- Capturas do celular (1080×1920): `captura-1.png` a `captura-5.png`
+- Capturas do celular (1080×1920): `captura-1.png` a `captura-7.png`
 
 As imagens são geradas pelo próprio jogo com `scripts/make-icons.mjs` (ícone) e `scripts/loja-imagens.mjs` (destaque e capturas).
-As capturas usam números de exemplo para o percentil (1.843 jogadores) e para a sequência (7 dias).
+As capturas usam números de exemplo para o percentil (12 jogadores no dia) e para a sequência (7 dias).
 
 ## Conteúdo do app (respostas)
 - **Política de privacidade:** URL acima.

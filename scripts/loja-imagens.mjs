@@ -1,7 +1,7 @@
 // Gera as imagens da ficha da Play Store a partir do jogo de verdade, com o Chrome sem janela (DevTools Protocol).
 //   1) suba o servidor local na pasta do projeto (python -m http.server 5173)
 //   2) node scripts/loja-imagens.mjs
-// Saída em loja/ (português) e em loja/en/ e loja/es/: destaque-1024x500.png e captura-1..5.png (1080x1920).
+// Saída em loja/ (português) e em loja/en/ e loja/es/: destaque-1024x500.png e captura-1..7.png (1080x1920).
 // As capturas cruas ficam em capturas/ dentro de cada pasta. Só alguns idiomas: LANGS=en,es node scripts/loja-imagens.mjs
 // O jogo roda com ?debug (nada é enviado ao servidor) e com dados de exemplo para o percentil e a sequência.
 import { spawn } from 'node:child_process';
@@ -61,14 +61,14 @@ const shot = async (file, clip) => {
 await cmd('Page.enable');
 await cmd('Runtime.enable');
 
-// Dados de exemplo: 1.843 jogadores no dia (distribuição exponencial, média 180 m) e 6 dias seguidos de sequência.
-const PLAYERS = 1843, MEAN = 180;
+// Dados de exemplo, no tamanho real do jogo hoje: 11 outros jogadores no dia e 6 dias seguidos de sequência.
+const PLAYERS = 11, MEAN = 180;
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const days = [1, 2, 3, 4, 5, 6].map((i) => new Date(Date.parse(today + 'T12:00:00Z') - i * 864e5).toISOString().slice(0, 10));
 await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `
   if (location.origin === '${BASE}' && !location.pathname.startsWith('/loja/')) {
     ${JSON.stringify(days)}.forEach((d, i) => localStorage.setItem('fdd:v1:' + d, JSON.stringify({ best: 180 + i * 37, plays: 3, runs: [] })));
-    const scores = Array.from({ length: 400 }, (_, i) => Math.round(-${MEAN} * Math.log(1 - (i + 0.5) / 400)));
+    const scores = Array.from({ length: ${PLAYERS} }, (_, i) => Math.round(-${MEAN} * Math.log(1 - (i + 0.5) / ${PLAYERS})));
     const of = (s) => Math.round(${PLAYERS} * (1 - Math.exp(-s / ${MEAN})));
     const real = window.fetch.bind(window);
     const reply = (v) => Promise.resolve(new Response(JSON.stringify(v), { status: 200, headers: { 'Content-Type': 'application/json' } }));
@@ -80,6 +80,8 @@ await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `
         return reply([{ others: ${PLAYERS}, below: b, ahead: ${PLAYERS} - b, country_others: 0, country_below: 0 }]);
       }
       if (u.includes('/rpc/submit_ghost')) return reply(null);
+      // os fantasmas dos líderes trazem o apelido de gente de verdade: nas imagens eles aparecem sem nome
+      if (u.includes('/rpc/leader_ghosts')) return real(url, opt).then((r) => r.json()).then((l) => reply(l.map((x) => ({ ...x, nick: null }))));
       return real(url, opt);
     };
   }` });
@@ -87,41 +89,58 @@ await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `
 // textos das molduras e do destaque, por idioma
 const TEXTOS = {
   pt: {
-    tag: 'Uma lagoa nova por dia', sub: 'Nade com a capi e os filhotes de quem já jogou',
+    tag: 'Segure. Solte. Desvie.', sub: 'Uma lagoa nova todo dia',
     caps: [
-      ['Uma lagoa *nova*|todo dia', 'A mesma lagoa para todo mundo'],
-      ['Nade com os *filhotes*|de quem já jogou', 'Cada filhote é a corrida de outra pessoa'],
-      ['Mude de lagoa e|passe *todo mundo*', 'Manhã, brejo, pôr do sol, noite e mais'],
-      ['Compare e *desafie*|seus amigos', 'Compartilhe seu resultado no WhatsApp'],
-      ['Escolha a cor|da sua *capi*', 'Visuais para todos os gostos'],
+      ['Segure. Solte.|*Desvie.*', 'Um dedo. Puro reflexo.'],
+      ['Uma lagoa *nova*|todo dia', 'O mesmo percurso para todo mundo'],
+      ['Do amanhecer|ao *pôr do sol*', 'Seis cenários na mesma corrida'],
+      ['Cada fase é|*mais rápida*', 'Até onde você aguenta?'],
+      ['Pegue *poderes*|no caminho', 'Câmera lenta, encolher e ímã'],
+      ['Suba no *ranking*|do dia', 'À meia-noite, tudo recomeça'],
+      ['Monte o seu|*visual*', 'Cores, rastros e emblemas na loja'],
     ],
   },
   en: {
-    tag: 'A new pond every day', sub: 'Swim with the capy and the pups of everyone who played',
+    tag: 'Hold. Release. Dodge.', sub: 'A new pond every day',
     caps: [
-      ['A *new* pond|every day', 'The same pond for everyone'],
-      ['Swim with the *pups*|of other players', 'Every pup is someone else’s run'],
-      ['Change ponds and|pass *everyone*', 'Morning, marsh, sunset, night and more'],
-      ['Compare and|*challenge* friends', 'Share your result with friends'],
-      ['Pick your|*capy’s* color', 'Looks for every taste'],
+      ['Hold. Release.|*Dodge.*', 'One finger. Pure reflexes.'],
+      ['A *new* pond|every day', 'The same course for everyone'],
+      ['From sunrise|to *sunset*', 'Six scenes in a single run'],
+      ['Every stage|gets *faster*', 'How long can you last?'],
+      ['Grab *powers*|on the way', 'Slow motion, shrink and magnet'],
+      ['Climb the|daily *ranking*', 'It all restarts at midnight'],
+      ['Pick your|own *look*', 'Colors, trails and badges in the shop'],
     ],
   },
   es: {
-    tag: 'Una laguna nueva cada día', sub: 'Nada con la capi y los cachorros de quienes ya jugaron',
+    tag: 'Mantén. Suelta. Esquiva.', sub: 'Una laguna nueva cada día',
     caps: [
-      ['Una laguna *nueva*|cada día', 'La misma laguna para todos'],
-      ['Nada con los *cachorros*|de otros jugadores', 'Cada cachorro es la partida de otra persona'],
-      ['Cambia de laguna y|supera a *todos*', 'Mañana, pantano, atardecer, noche y más'],
-      ['Compara y *reta*|a tus amigos', 'Comparte tu resultado en WhatsApp'],
-      ['Elige el color|de tu *capi*', 'Estilos para todos los gustos'],
+      ['Mantén. Suelta.|*Esquiva.*', 'Un dedo. Puros reflejos.'],
+      ['Una laguna *nueva*|cada día', 'El mismo recorrido para todos'],
+      ['Del amanecer|al *atardecer*', 'Seis escenarios en la misma carrera'],
+      ['Cada fase es|*más rápida*', '¿Hasta dónde aguantas?'],
+      ['Atrapa *poderes*|en el camino', 'Cámara lenta, encoger e imán'],
+      ['Sube en el|*ranking* del día', 'A la medianoche todo empieza de cero'],
+      ['Arma tu|propio *estilo*', 'Colores, estelas e insignias en la tienda'],
     ],
   },
 };
-const CORES = ['#2a8fa8', '#3f9a3c', '#c0703a', '#23508a', '#2f7f86'];
-const ARQS = ['1-menu', '2-largada', '3-fase', '4-resultado', '5-skins'];
+const CORES = ['#2a8fa8', '#3f9a3c', '#c0703a', '#23508a', '#6b4fb0', '#a8632c', '#2f7f86'];
+const ARQS = ['1-desvie', '2-lagoa', '3-por-do-sol', '4-noite', '5-poder', '6-resultado', '7-loja'];
 
-const autopilot = `window.__ap = setInterval(() => { const F = window.__fdd, p = F.player; if (!p || F.state !== 'playing') return;
-  if (!window.__noinv) p.inv = 5; const mid = (F.cave.topAt(p.x + 40) + F.cave.botAt(p.x + 40)) / 2; F.input.down = p.y + p.vy * 8 > mid; }, 4); 1`;
+// piloto com ritmo de gente; a proteção (inv) segura a corrida até a última captura
+const autopilot = `window.__ap = setInterval(() => { const F = window.__fdd, p = F.player, c = F.cave; if (!p || F.state !== 'playing') return;
+  if (!window.__noinv) p.inv = 5; const tx = p.x + 120; let t = c.topAt(tx), b = c.botAt(tx);
+  for (let k = c.firstObsFrom(p.x - 20); k < c.obs.length; k++) { const o = c.obs[k]; if (o.x > tx + 60) break; if (o.top) t = Math.max(t, o.tip); else b = Math.min(b, o.tip); break; }
+  const alvo = (t + b) / 2, prev = p.y + p.vy * 10; F.input.down = F.input.down ? prev > alvo - 14 : prev > alvo + 14; }, 8); 1`;
+// espera passar de m metros com um obstáculo bem à vista (entre d0 e d1 à frente da capi)
+const cena = async (m, file, d0 = 70, d1 = 190, clip) => {
+  await until(`(() => { const F = window.__fdd, p = F.player; if ((p.x - 200) / 20 < ${m}) return false;
+    return F.cave.obs.some((o) => o.x > p.x + ${d0} && o.x < p.x + ${d1}); })()`, 120000);
+  await js(`window.__noinv = true; window.__fdd.player.inv = 0; 1`); await sleep(30);
+  await shot(file, clip);
+  await js(`window.__noinv = false; 1`);
+};
 const meters = `Math.floor((window.__fdd.player.x - 200) / 20)`;
 
 async function idioma(lang) {
@@ -133,43 +152,45 @@ if (IPAD) await view(768, 1024, 2); else await view(400, 800, IOS ? 3 : 2);
 await go(`${BASE}/?debug&bots=150&lang=${lang}`);
 await until(`window.__fdd && window.__fdd.state === 'ready' && document.getElementById('loading').classList.contains('done')`);
 await sleep(3200);
-await shot(dir + 'capturas/1-menu.png');
-
+// fora das imagens: o convite para outros jogos e a linha miúda da loja
+await js(`document.head.insertAdjacentHTML('beforeend', '<style>#convite, #shopNote { display:none !important }</style>'); 1`);
 await js(`document.getElementById('playBtn').click(); 1`);
 await sleep(200);
 await js(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); 1`);
 await js(autopilot);
-await until(`window.__fdd.player.f >= 118`);
-await js(`window.__noinv = true; window.__fdd.player.inv = 0; 1`); await sleep(60);
-await shot(dir + 'capturas/2-largada.png');
+await cena(20, dir + 'capturas/1-desvie.png');
+await cena(190, dir + 'capturas/2-lagoa.png');
+await cena(330, dir + 'capturas/3-por-do-sol.png');
+await until(`window.__fdd.player.x - 200 >= 500 * 20 - 130`, 60000);
+await js(`window.__noinv = true; window.__fdd.player.inv = 0; 1`); await sleep(30);
+await shot(dir + 'capturas/5-poder.png');
 await js(`window.__noinv = false; 1`);
-
-await until(`${meters} >= 346`, 90000);
-await js(`window.__noinv = true; window.__fdd.player.inv = 0; 1`); await sleep(60);
-await shot(dir + 'capturas/3-fase.png');
-await js(`window.__noinv = false; 1`);
+await cena(525, dir + 'capturas/4-noite.png');
 
 await js(`clearInterval(window.__ap); window.__fdd.player.inv = 0; window.__fdd.input.down = false; 1`);
 await until(`window.__fdd.state === 'dead'`);
 await sleep(3400);
-await shot(dir + 'capturas/4-resultado.png');
+await shot(dir + 'capturas/6-resultado.png');
 
 await js(`document.getElementById('menuBtn').click(); 1`);
 await until(`window.__fdd.state === 'ready'`);
 await sleep(600);
 await js(`document.querySelector('[data-go="skinsScr"]').click(); 1`);
 await sleep(900);
-await shot(dir + 'capturas/5-skins.png');
+await shot(dir + 'capturas/7-loja.png');
 
 if (!IOS) {
-// ---------- fundo da imagem de destaque: a vitrine do menu, sem a interface ----------
-await view(1024, 500, 1, false);
-await go(`${BASE}/?debug&bots=150&lang=${lang}`);
+// ---------- fundo da imagem de destaque: o jogo deitado, com a capi e a fila à esquerda do logo ----------
+await cmd('Emulation.setDeviceMetricsOverride', { width: 800, height: 540, deviceScaleFactor: 1, mobile: false });
+await go(`${BASE}/?debug&bots=150&horizontal&lang=${lang}`);
 await until(`window.__fdd && window.__fdd.state === 'ready' && document.getElementById('loading').classList.contains('done')`);
-await js(`document.querySelectorAll('.screen').forEach((e) => { e.style.visibility = 'hidden'; });
-  (function loop() { const a = window.__fdd.attract; if (a) window.__camX = a.camX - ${Number(process.env.DESTAQUE_K || 520)}; requestAnimationFrame(loop); })(); 1`);
 await sleep(2500);
-await shot(dir + 'capturas/fundo-destaque.png');
+await js(`document.getElementById('playBtn').click(); 1`);
+await sleep(200);
+await js(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); 1`);
+await js(autopilot);
+await cena(Number(process.env.DESTAQUE_M || 20), dir + 'capturas/fundo-destaque.png', 90, 170, { x: 0, y: 135, width: 800, height: 800 * 500 / 1024, scale: 1024 / 800 });   // sem o placar
+await view(1024, 500, 1, false);
 
 await go(`${LOJA}/destaque.html?${new URLSearchParams({ tag: tx.tag, sub: tx.sub, bg: `${dir ? '../loja/' + dir : ''}capturas/fundo-destaque.png` })}`);
 await js(`document.fonts.ready.then(() => 1)`);

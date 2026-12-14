@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<!-- Imagens de anúncio e cartão final dos vídeos. anuncio.html?w=1200&h=628&bg=url&pos=50%25&t=Título&s=Subtítulo&b=Botão&lado=1 -->
+<style>
+  @font-face { font-family:"Lilita One"; src:url(../assets/fonts/LilitaOne-Regular.ttf); }
+  @font-face { font-family:"Fredoka"; src:url(../assets/fonts/Fredoka.ttf); font-weight:300 700; }
+  :root { --ink:#2e1a0c; }
+  html,body { margin:0; overflow:hidden; background:#1d5f5a; }
+  .bg,.shade { position:absolute; inset:0; } .bg { background-size:cover; }
+  .box { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; text-align:center; }
+  .word { position:relative; font-family:"Lilita One"; line-height:1; font-size:calc(var(--u)*17); transform:rotate(-6deg); }
+  .back { position:absolute; inset:0; color:var(--ink); -webkit-text-stroke:calc(var(--u)*2.4) var(--ink); text-shadow:0 calc(var(--u)*1.1) 0 var(--ink),0 calc(var(--u)*2.1) 0 var(--ink); }
+  .mid { position:absolute; inset:0; color:#b8703a; transform:translateY(calc(var(--u)*1.4)); }
+  .front { position:relative; background:linear-gradient(180deg,#fffdf6 0%,#fff1d6 48%,#f2c48a 52%,#ffe2b5 100%); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .bang { background:linear-gradient(180deg,#fff4c2 0%,#ffd34d 50%,#f5b000 52%,#ffd34d 100%); -webkit-background-clip:text; background-clip:text; }
+  .mid .bang { color:#c48b00; background:none; }
+  .t { margin-top:calc(var(--u)*7); font-family:"Lilita One"; font-size:calc(var(--u)*8); line-height:1.08; color:#ffd34d; -webkit-text-stroke:calc(var(--u)*1.1) var(--ink); paint-order:stroke fill; text-shadow:0 calc(var(--u)*.7) 0 var(--ink); }
+  .s { margin-top:calc(var(--u)*1.6); font-family:"Fredoka"; font-weight:600; font-size:calc(var(--u)*4.6); color:#fffaf0; text-shadow:0 3px 0 var(--ink),0 0 14px rgba(30,20,8,.7); }
+  .b { margin-top:calc(var(--u)*4.5); padding:calc(var(--u)*2.2) calc(var(--u)*6); border-radius:calc(var(--u)*4); border:calc(var(--u)*.9) solid var(--ink); background:linear-gradient(180deg,#ffe78f,#ffc42e); box-shadow:0 calc(var(--u)*1.3) 0 var(--ink); font-family:"Lilita One"; font-size:calc(var(--u)*6); color:var(--ink); }
+</style></head><body>
+<div class="bg"></div><div class="shade"></div>
+<div class="box"><div class="word"><span class="back">CapiWisp!</span><span class="mid">CapiWisp<span class="bang">!</span></span><span class="front">CapiWisp<span class="bang">!</span></span></div>
+<div class="t"></div><div class="s"></div><div class="b"></div></div>
+<script>
+  const q = new URLSearchParams(location.search), w = +q.get('w'), h = +q.get('h'), $ = (s) => document.querySelector(s), st = document.body.style;
+  st.width = w + 'px'; st.height = h + 'px';
+  const lado = q.get('lado'), box = $('.box').style;
+  st.setProperty('--u', (lado ? w * .52 : Math.min(w, h * .9)) / 100 + 'px');
+  $('.bg').style.backgroundImage = `url(${q.get('bg')})`; $('.bg').style.backgroundPosition = q.get('pos') || '50% 50%';
+  if (lado) { box.left = '46%'; box.justifyContent = 'center'; $('.shade').style.background = 'linear-gradient(270deg,rgba(16,52,44,.82) 0%,rgba(16,52,44,.62) 46%,rgba(16,52,44,0) 68%)'; }
+  else if (q.get('cartao')) { box.justifyContent = 'center'; $('.bg').style.filter = 'blur(10px)'; $('.bg').style.inset = '-30px'; $('.shade').style.background = 'rgba(16,52,44,.5)'; }
+  else { box.top = '6%'; $('.shade').style.background = 'linear-gradient(180deg,rgba(16,52,44,.85) 0%,rgba(16,52,44,.6) 42%,rgba(16,52,44,0) 62%)'; }
+  for (const k of ['t', 's', 'b']) { const e = $('.' + k); if (q.get(k)) e.innerHTML = q.get(k).replace(/\|/g, '<br>'); else e.remove(); }
+</script></body></html>

@@ -261,19 +261,19 @@
   #maisRedes { margin-top:10px; }
   #maisRedes a { flex:1 1 0; }
   .redes-t { font-family:var(--display); font-size:18px; margin-top:20px; }
-  #convite { margin-top:8px; padding-top:8px; border-top:3px solid rgba(0,0,0,.2); }
-  #convite .t { font-family:var(--display); font-size:17px; }
+  #convite, #lembra { margin-top:8px; padding-top:8px; border-top:3px solid rgba(0,0,0,.2); }
+  #convite .t, #lembra .t { font-family:var(--display); font-size:17px; }
   #convite .jogo { margin-top:8px; }
   #convite .link { padding:8px 8px 0; }
   /* com o convite, o resultado fica mais compacto para caber sem rolar */
-  #over .card:has(#convite:not([hidden])) { padding:16px 18px 14px; }
-  #over .card:has(#convite:not([hidden])) .big { font-size:64px; margin:4px 0; }
-  #over .card:has(#convite:not([hidden])) .bar:empty { display:none; }
-  #over .card:has(#convite:not([hidden])) .pct { font-size:19px; min-height:0; }
-  #over .card:has(#convite:not([hidden])) .row { margin-top:12px; flex-wrap:nowrap; }
-  #over .card:has(#convite:not([hidden])) .row button:not(.link) { font-size:16px; padding:10px 8px 9px; }
-  #over .card:has(#convite:not([hidden])) .row.slim { margin-top:8px; }
-  #over .card:has(#convite:not([hidden])) .row .link { padding:4px; }
+  #over .card:has(#convite:not([hidden]), #lembra:not([hidden])) { padding:16px 18px 14px; }
+  #over .card:has(#convite:not([hidden]), #lembra:not([hidden])) .big { font-size:64px; margin:4px 0; }
+  #over .card:has(#convite:not([hidden]), #lembra:not([hidden])) .bar:empty { display:none; }
+  #over .card:has(#convite:not([hidden]), #lembra:not([hidden])) .pct { font-size:19px; min-height:0; }
+  #over .card:has(#convite:not([hidden]), #lembra:not([hidden])) .row { margin-top:12px; flex-wrap:nowrap; }
+  #over .card:has(#convite:not([hidden]), #lembra:not([hidden])) .row button:not(.link) { font-size:16px; padding:10px 8px 9px; }
+  #over .card:has(#convite:not([hidden]), #lembra:not([hidden])) .row.slim { margin-top:8px; }
+  #over .card:has(#convite:not([hidden]), #lembra:not([hidden])) .row .link { padding:4px; }
   #convite .jogo img { width:48px; height:48px; }
   #convite .jogo .txt { font-size:13px; }
 
@@ -415,6 +415,7 @@
       <li data-t>Escolha um apelido para entrar no ranking do dia e compartilhe seu resultado.</li>
     </ol>
     <div class="tabs langs" id="langs"></div>
+    <button class="link" id="lembraBtn" hidden></button>
     <div class="small"><a href="https://wispgame.vercel.app/privacidade.html" target="_blank" rel="noopener" style="color:inherit" data-t>Política de privacidade</a></div>
     <div class="row"><button class="ghost" data-back data-t>Voltar</button></div>
   </div>
@@ -450,6 +451,10 @@
     <div class="row slim">
       <button class="link" data-go="rank" data-t>Ranking</button>
       <button class="link" id="menuBtn" data-t>Menu</button>
+    </div>
+    <div id="lembra" hidden>
+      <div class="t" data-t>Avisar quando a lagoa nova abrir?</div>
+      <div class="row slim"><button class="primary" id="lembraSim" data-t>Sim, avisar</button><button class="link" id="lembraNao" data-t>Agora não</button></div>
     </div>
     <div id="convite" hidden>
       <div class="t" data-t>Já conhece nossos outros jogos?</div>

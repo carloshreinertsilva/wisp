@@ -6,7 +6,8 @@ import {
 import * as net from './net.js';
 import { MAG_F, MAG_REACH } from './verify.js';
 import * as ads from './ads.js';
-import { initAnalytics, track, screen } from './analytics.js';
+import { initAnalytics, track, screen, setProps } from './analytics.js';
+import { planejar, perguntar, entregues } from './lembretes.js';
 import { drawCave, drawObstacle, paletteAt, phaseIndex, phaseOf, usePhases } from './art.js';
 import { drawLagoon, drawLagoonObstacle, addWake, drawWakes, LAGOA_PHASES, LAGOA_STYLES } from './lagoa.js';
 import { sfx, unlock, isMuted, setMuted } from './sfx.js';
@@ -288,7 +289,7 @@ function go(name) {
   show(name);
   if (name === 'rank') openRank();
   if (name === 'stats') renderStats();
-  if (name === 'skinsScr') renderSkins();
+  if (name === 'skinsScr') { renderSkins(); if (!$('shopAdBtn').hidden) track('ad_offer', { onde: 'loja' }); }
   if (name === 'mais') track('mais_jogos_visto', { jogo: 'todos', onde: 'menu' });
 }
 function back() { show(prev && prev !== cur ? prev : 'start'); }
@@ -508,7 +509,7 @@ async function shopAd() {
   if (used >= SHOP_AD_MAX || !ads.rewardedAvailable()) return;
   show(null);
   let earned = false;
-  try { earned = await withAdAudio(() => ads.showRewarded(fakeAd)); } catch (e) { console.warn('vídeo falhou', e); }
+  try { earned = await withAdAudio(() => ads.showRewarded(fakeAd, 'loja')); } catch (e) { console.warn('vídeo falhou', e); }
   noteAdShown();
   track('shop_coins_ad', { earned });
   if (earned && walletMode === 'server') {
@@ -813,6 +814,8 @@ function launch() {
   if (state !== 'armed') return;
   state = 'playing';
   introRuns++; localStorage.setItem('fdd:intro', String(introRuns));
+  // marcos do jogador novo: cada um acontece uma vez na vida (o Google Ads pode otimizar por eles)
+  if (introRuns === 1) track('primeira_partida', { seconds: Math.round(performance.now() / 1000) });
 }
 
 function onDeath() {
@@ -830,7 +833,7 @@ function onDeath() {
   run.distance = meters(player.x);
   // o ranking vale a distância total (com os revives) mais o XP dos cristais
   run.score = run.distance + run.xp;
-  track('crash', { cave: DAY_NUM, distance: run.distance, xp: run.xp, coins: run.coins, phase: phaseIndex(player.x) + 1, revives: run.revives.length, attempt: store.plays + 1 });
+  track('crash', { touches: run.inputs.length, seconds: Math.round(player.f / 60), cave: DAY_NUM, distance: run.distance, xp: run.xp, coins: run.coins, phase: phaseIndex(player.x) + 1, revives: run.revives.length, attempt: store.plays + 1 });
   setTimeout(afterDeath, 650);
 }
 
@@ -856,6 +859,7 @@ function offerRevive() {
   bar.style.setProperty('--t', OFFER_SECS + 's'); bar.classList.add('run');
   show('cont');
   track('revive_offer', { distance: run.distance, revives_left: left });
+  track('ad_offer', { onde: 'continuar' });
   offerTick = setInterval(() => sfx('tick', 40), 1000);
   offerTimer = setTimeout(() => declineRevive('timeout'), OFFER_SECS * 1000);
 }
@@ -949,7 +953,13 @@ function showOver() {
   $('reviveBtn').textContent = t('▶ Reviver (vídeo) · restam {l}', { l: MAX_REVIVES - run.revives.length });
   $('reviveRow').style.display = canRevive() ? 'flex' : 'none';
   mostrarConvite(sc);
+  mostrarPergunta();
   show('over');
+  if (!run.ofertas) {   // uma vez por corrida
+    run.ofertas = true;
+    if (canRevive()) track('ad_offer', { onde: 'resultado' });
+    if ($('doubleRow').style.display !== 'none') track('ad_offer', { onde: 'dobrar' });
+  }
   if (net.online()) {
     const mine = run;
     net.fetchStanding(DAY, GEN_VERSION, PID, sc, COUNTRY).then((r) => {
@@ -966,6 +976,102 @@ function showOver() {
     }).catch(() => {});
   }
   if (run.revives.length && !canRevive()) finalizeRun();
+}
+
+// ---------- medidas do jogador (docs/estatisticas.md) ----------
+const LS_N = (k) => Number(localStorage.getItem(k) || 0);
+// total de partidas na vida e primeiro dia de jogo (quem já jogava antes destas medidas: pelos dias gravados)
+let totalPartidas = LS_N('fdd:partidas') || Object.values(playedDays()).reduce((a, d) => a + d.plays, 0);
+if (!localStorage.getItem('fdd:inicio')) localStorage.setItem('fdd:inicio', [...Object.keys(playedDays()), DAY].sort()[0]);
+const diasDeJogo = () => Math.max(0, Math.round((Date.parse(DAY) - Date.parse(localStorage.getItem('fdd:inicio'))) / 86400000));
+const faixa = (n) => (n <= 2 ? String(n) : n < 10 ? '3-9' : n < 30 ? '10-29' : '30+');
+let tJogo = 0, tTela = 0;   // ms jogando e ms com o jogo na tela, desde o último envio
+function mandarTempo() {
+  if (tTela < 1000) return;
+  track('tempo', { jogando_s: Math.round(tJogo / 1000), tela_s: Math.round(tTela / 1000), runs: sessionPlays });
+  tJogo = tTela = 0;
+}
+// nome de cada botão nos relatórios: o id, ou o que ele abre
+function nomeBotao(b) {
+  const d = b.dataset;
+  return b.id || (d.go ? 'abrir_' + d.go : 'back' in d ? 'voltar' : d.tab ? 'aba_' + d.tab : d.period ? 'periodo_' + d.period : d.scope ? 'escopo_' + d.scope
+    : b.closest('#skins') ? 'item_loja' : b.closest('#langs') ? 'idioma' : b.closest('#nickBox') ? 'apelido' : b.tagName === 'A' ? 'link' : 'outro');
+}
+let nErros = 0;
+const erro = (m, onde) => { if (nErros++ < 5) track('erro_js', { msg: m, onde }); };
+window.addEventListener('error', (e) => erro(e.message, `${String(e.filename || '').split('/').pop()}:${e.lineno}`));
+window.addEventListener('unhandledrejection', (e) => erro(e.reason?.message || e.reason, 'promessa'));
+
+// ---------- lembretes (só no app) ----------
+// Notificações locais: a regra de quando e quantas está em src/lembretes.js.
+const LN = ads.native ? window.Capacitor.Plugins.LocalNotifications : DEBUG ? window.__LN : null;
+const LEMBRA_KEY = 'fdd:lembretes';
+const lembra = (() => { try { return JSON.parse(localStorage.getItem(LEMBRA_KEY)) || {}; } catch { return {}; } })();
+const salvarLembra = () => localStorage.setItem(LEMBRA_KEY, JSON.stringify(lembra));
+const textoLembrete = (tipo, n) => ({
+  amanha: [t('A lagoa nova já abriu 🦫'), t('Outro caminho e ranking zerado. Até onde você vai hoje?')],
+  sequencia: [t('Sua sequência de {n} dias acaba hoje 🔥', { n }), t('Uma partida rápida e ela continua.')],
+  volta3: [t('A capi sentiu sua falta'), t('Tem lagoa nova todo dia. Venha dar um mergulho!')],
+  volta7: [t('Faz uma semana, hein?'), t('Uma partida leva menos de um minuto.')],
+})[tipo];
+async function agendarLembretes() {
+  if (!LN || !lembra.ligado) return;
+  try {
+    const sk = streakInfo(), h = localStorage.getItem('fdd:hora');
+    const plano = planejar({ agora: new Date(), hora: h === null ? undefined : Number(h), jogouHoje: !!sk.today, sequencia: sk.current });
+    await LN.cancel({ notifications: plano.map((l) => ({ id: l.id })).concat([{ id: 101 }, { id: 102 }]) });
+    await LN.createChannel?.({ id: 'lembretes', name: t('Lembretes'), importance: 3 })?.catch?.(() => {});
+    await LN.schedule({ notifications: plano.map((l) => {
+      const [title, body] = textoLembrete(l.tipo, sk.current);
+      return { id: l.id, title, body, channelId: 'lembretes', isExactNotification: false, smallIcon: 'ic_lembrete', iconColor: '#cd7828', schedule: { at: l.quando }, extra: { tipo: l.tipo } };
+    }) });
+    lembra.agenda = plano.map((l) => ({ tipo: l.tipo, quando: l.quando.getTime() })); salvarLembra();
+  } catch (e) { console.warn('lembretes', e); }
+}
+async function ligarLembretes(origem) {
+  let ok = false;
+  try { ok = (await LN.requestPermissions()).display === 'granted'; } catch (e) { console.warn('lembretes', e); }
+  lembra.ligado = ok; salvarLembra();
+  track('lembretes', { ligado: ok, origem });
+  setProps({ lembretes: ok ? 'sim' : 'nao' });
+  if (ok) { await agendarLembretes(); toast(t('Lembretes ligados')); }
+  else toast(t('Para receber, permita as notificações nos ajustes do celular.'));
+  pintarLembretes();
+}
+async function desligarLembretes() {
+  lembra.ligado = false; lembra.perguntas = 2; lembra.agenda = []; salvarLembra();   // desligou: não pergunta de novo
+  try { await LN.cancel({ notifications: [101, 102, 103, 104].map((id) => ({ id })) }); } catch { /* sem problema */ }
+  track('lembretes', { ligado: false, origem: 'ajuda' });
+  setProps({ lembretes: 'nao' });
+  toast(t('Lembretes desligados')); pintarLembretes();
+}
+function pintarLembretes() {
+  $('lembraBtn').hidden = !LN;
+  $('lembraBtn').textContent = lembra.ligado ? t('Lembretes: ligados') : t('Lembretes: desligados');
+}
+function mostrarPergunta() {
+  if (run.pergunta === undefined) {
+    run.pergunta = !!LN && !run.convite && !run.video && perguntar(lembra, { dia: DAY, partidas: totalPartidas + (run.finalized ? 0 : 1) });
+    if (run.pergunta) { lembra.perguntas = (lembra.perguntas || 0) + 1; lembra.dia = DAY; salvarLembra(); track('lembretes_pergunta', { n: lembra.perguntas }); }
+  } else if (run.video) run.pergunta = false;
+  $('lembra').hidden = !run.pergunta;
+}
+$('lembraSim').onclick = () => { run.pergunta = false; $('lembra').hidden = true; ligarLembretes('resultado'); };
+$('lembraNao').onclick = () => { run.pergunta = false; $('lembra').hidden = true; track('lembretes', { ligado: false, origem: 'resultado' }); };
+$('lembraBtn').onclick = (e) => { e.stopPropagation(); if (lembra.ligado) desligarLembretes(); else ligarLembretes('ajuda'); };
+pintarLembretes();
+if (LN) {
+  // tocou no lembrete: conta como lido; os que chegaram e não foram tocados contam como ignorados
+  const tocados = new Set();
+  LN.addListener('localNotificationActionPerformed', (a) => {
+    const tipo = a?.notification?.extra?.tipo; tocados.add(tipo);
+    track('lembrete_aberto', { tipo, dias: diasDeJogo() });
+  });
+  const chegaram = entregues(lembra.agenda, new Date());
+  setTimeout(() => {
+    for (const l of chegaram) if (!tocados.has(l.tipo)) track('lembrete_ignorado', { tipo: l.tipo, dias: diasDeJogo() });
+    agendarLembretes();
+  }, 3000);
 }
 
 // ---------- nossos outros jogos ----------
@@ -1035,13 +1141,18 @@ function finalizeRun() {
   run.finalized = true;
   store.plays++;
   const sc = run.score ?? run.distance;
-  track('run_end', { cave: DAY_NUM, distance: run.distance, xp: run.xp, coins: run.coins, score: sc, revives: run.revives.length, attempt: store.plays, record: sc > store.best ? 1 : 0, skin: run.skin });
+  track('run_end', { seconds: Math.round(run.death_frame / 60), phase: phaseIndex(player.x) + 1, touches: run.inputs.length, powers: run.powers, dias: diasDeJogo(), cave: DAY_NUM, distance: run.distance, xp: run.xp, coins: run.coins, score: sc, revives: run.revives.length, attempt: store.plays, record: sc > store.best ? 1 : 0, skin: run.skin });
   store.best = Math.max(store.best, sc);
   addCoins(run.coins);
   const rec = { inputs: run.inputs, revives: run.revives, death_frame: run.death_frame, distance: run.distance, xp: run.xp, skin: run.skin };
   store.runs.push(rec);
   if (store.runs.length > 5) store.runs.shift();
   saveStore();
+  totalPartidas++; localStorage.setItem('fdd:partidas', String(totalPartidas));
+  if (totalPartidas === 3 || totalPartidas === 10) track(`jogou_${totalPartidas}`, { dias: diasDeJogo() });
+  setProps({ partidas: faixa(totalPartidas), streak: streakInfo().current });
+  localStorage.setItem('fdd:hora', String(new Date().getHours()));
+  agendarLembretes();
   const mine = run;
   run.submitP = net.online() && !DEBUG // no modo de teste (?debug) nada vai para o servidor
     ? walletReady.then(() => submitRunServer(mine, rec))
@@ -1100,7 +1211,7 @@ async function revive() {
   const from = cur === 'cont' ? 'offer' : 'result';
   state = 'ad'; show(null);
   let earned = false;
-  try { earned = await withAdAudio(() => ads.showRewarded(fakeAd)); } catch (e) { console.warn("vídeo falhou", e); }
+  try { earned = await withAdAudio(() => ads.showRewarded(fakeAd, from === 'offer' ? 'continuar' : 'resultado')); } catch (e) { console.warn("vídeo falhou", e); }
   noteAdShown(); run.video = true;
   track('revive_ad', { earned, from, distance: run.distance, n: run.revives.length + 1 });
   if (!earned) {
@@ -1130,7 +1241,7 @@ async function doubleCoins() {
   finalizeRun();
   state = 'ad'; show(null);
   let earned = false;
-  try { earned = await withAdAudio(() => ads.showRewarded(fakeAd)); } catch (e) { console.warn('vídeo falhou', e); }
+  try { earned = await withAdAudio(() => ads.showRewarded(fakeAd, 'dobrar')); } catch (e) { console.warn('vídeo falhou', e); }
   noteAdShown(); run.video = true; $('convite').hidden = true;
   track('coins_double_ad', { earned, coins: run.coins });
   state = 'dead';
@@ -1223,7 +1334,7 @@ function tick() {
   const m = meters(player.x), sc = m + run.xp;
   if (m >= lastMeter + 100) { lastMeter = m - (m % 100); banners.push({ kind: 'meter', text: `${lastMeter} m`, t: 0 }); sfx('meter'); }
   const ph = phaseIndex(player.x);
-  if (ph > curPhase) { curPhase = ph; banners.push({ kind: 'phase', text: t('Fase {n}', { n: ph + 1 }), sub: t(phaseOf(ph).name) + (cave.v >= 2 ? ' · ' + (CAPI ? LAGOA_STYLES[cave.styleAt(player.x).id] || '' : t(cave.styleAt(player.x).name)) : ''), t: 0 }); sfx('phase'); }
+  if (ph > curPhase) { curPhase = ph; banners.push({ kind: 'phase', text: t('Fase {n}', { n: ph + 1 }), sub: t(phaseOf(ph).name) + (cave.v >= 2 ? ' · ' + (CAPI ? LAGOA_STYLES[cave.styleAt(player.x).id] || '' : t(cave.styleAt(player.x).name)) : ''), t: 0 }); sfx('phase'); track('phase_reach', { phase: ph + 1, revives: run.revives.length }); }
   if (!recordShown && store.best >= 20 && sc > store.best) {
     recordShown = true;
     banners.push({ kind: 'record', text: t('Novo recorde!'), t: 0 });
@@ -1906,11 +2017,11 @@ function adianta(objs, a) {
 function loop(now) {
   let dt = Math.min(100, Math.max(0, now - last)); last = now;
   if (Math.abs(dt - STEP) < 0.4) dt = STEP;   // tela de 60 Hz: um passo certinho por quadro
-  dF = dt / STEP;
+  dF = dt / STEP; tTela += dt;
   fxAcc += dF;
   const fx = Math.floor(fxAcc + 1e-6); fxAcc -= fx; frameT += fx;
   if (DEBUG && window.__paused) { acc = 0; } else if (state === 'playing') {
-    acc += dt * timeScale();
+    tJogo += dt; acc += dt * timeScale();
     while (acc >= STEP - 1e-6) { tick(); acc -= STEP; if (state !== 'playing') { acc = 0; break; } }
   } else if (state === 'countdown') {
     const before = Math.ceil(countdownT / 30);
@@ -1978,7 +2089,7 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => { if (e.code === 'Space' || e.code === 'ArrowUp') input.down = false; });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { input.down = false; if (state === 'dead') finalizeRun(); }
+  if (document.hidden) { mandarTempo(); input.down = false; if (state === 'dead') finalizeRun(); }
 });
 window.addEventListener('pagehide', () => { if (state === 'dead') finalizeRun(); });
 
@@ -1987,6 +2098,8 @@ let soundReady = false;   // o navegador só deixa tocar depois do primeiro toqu
 document.addEventListener('pointerdown', () => { unlock(); soundReady = true; }, { capture: true });
 document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('button');
+  const el = b || (e.target.closest && e.target.closest('a'));
+  if (el) track('clique', { botao: nomeBotao(el), tela: cur || state });
   if (b && b.id !== 'playBtn' && b.id !== 'againBtn') sfx('click');
 }, { capture: true });
 // som: tudo ligado -> só efeitos (sem música) -> tudo desligado -> tudo ligado
@@ -2065,8 +2178,9 @@ renderSkins();
 setTimeout(checkPrizes, 2500);
 setTimeout(syncStyle, 4000);
 requestAnimationFrame(loop);
-initAnalytics({ lang: LANG, streak: streakInfo().current });
-load();
+initAnalytics({ lang: LANG, streak: streakInfo().current, partidas: faixa(totalPartidas), dias: faixa(diasDeJogo()), lembretes: lembra.ligado ? 'sim' : 'nao' });
+load().then(() => track('abertura', { ms: Math.round(performance.now()), primeira: introRuns === 0, dias: diasDeJogo(), streak: streakInfo().current, online: net.online() && navigator.onLine }));
+if (diasDeJogo() >= 1 && !localStorage.getItem('fdd:voltou')) { localStorage.setItem('fdd:voltou', DAY); track('voltou', { dias: diasDeJogo() }); }
 
 // ---------- app (Android/iOS) ----------
 ads.initAds().then(async () => {
