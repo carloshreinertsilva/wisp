@@ -358,6 +358,7 @@
       <button data-go="help"><span class="well c4"><svg class="ico"><use href="#i-help"/></svg></span><span data-t>Ajuda</span></button>
     </nav>
     <button class="link" id="maisBtn" data-go="mais" data-t>Mais jogos</button>
+    <button class="link" id="semAdsMenu" data-go="semAds" hidden data-t>Remover anúncios</button>
     <button class="link" id="adPrivacy" hidden data-t>Privacidade dos anúncios</button>
   </div>
 </div>
@@ -397,6 +398,7 @@
     <div class="buyrow"><b id="skinName"></b><button id="buyBtn" class="buy"></button></div>
     <div class="sub small" id="shopNote"></div>
     <button class="double" id="shopAdBtn" hidden></button>
+    <button class="link" id="semAdsLoja" data-go="semAds" hidden data-t>Remover anúncios</button>
     <div class="row"><button class="ghost" data-back data-t>Voltar</button></div>
   </div>
 </div>
@@ -417,6 +419,17 @@
     <div class="tabs langs" id="langs"></div>
     <button class="link" id="lembraBtn" hidden></button>
     <div class="small"><a href="https://wispgame.vercel.app/privacidade.html" target="_blank" rel="noopener" style="color:inherit" data-t>Política de privacidade</a></div>
+    <div class="row"><button class="ghost" data-back data-t>Voltar</button></div>
+  </div>
+</div>
+
+<div id="semAds" class="screen dim">
+  <div class="card">
+    <h2 data-t>Remover anúncios</h2>
+    <p data-t>Jogue uma partida atrás da outra, sem o anúncio de tela cheia entre elas.</p>
+    <p class="sub small" data-t>Os vídeos que você escolhe assistir, para reviver ou ganhar moedas, continuam disponíveis.</p>
+    <div class="row"><button class="primary" id="semAdsBtn"></button></div>
+    <div class="sub small" id="semAdsNota" data-t>Pagamento único, sem assinatura. Vale também se você trocar de celular com a mesma conta da loja.</div>
     <div class="row"><button class="ghost" data-back data-t>Voltar</button></div>
   </div>
 </div>

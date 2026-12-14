@@ -261,4 +261,14 @@ export const en = {
   "Para receber, permita as notificações nos ajustes do celular.": "To get them, allow notifications in your phone settings.",
   "Lembretes: ligados": "Reminders: on",
   "Lembretes: desligados": "Reminders: off",
+  // remover anúncios
+  "Remover anúncios": "Remove ads",
+  "Jogue uma partida atrás da outra, sem o anúncio de tela cheia entre elas.": "Play run after run, with no full-screen ad in between.",
+  "Os vídeos que você escolhe assistir, para reviver ou ganhar moedas, continuam disponíveis.": "Videos you choose to watch, to revive or earn coins, are still available.",
+  "Pagamento único, sem assinatura. Vale também se você trocar de celular com a mesma conta da loja.": "One-time payment, no subscription. It also works on a new phone with the same store account.",
+  "Anúncios removidos ✓": "Ads removed ✓",
+  "Comprar por {p}": "Buy for {p}",
+  "Pronto, sem anúncios entre partidas!": "Done, no more ads between runs!",
+  "Pagamento em análise. Libera assim que for aprovado.": "Payment pending. It unlocks once approved.",
+  "A compra não foi concluída. Tente de novo.": "The purchase didn't go through. Try again.",
 };

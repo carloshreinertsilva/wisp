@@ -262,4 +262,14 @@ export const es = {
   "Para receber, permita as notificações nos ajustes do celular.": "Para recibirlos, permite las notificaciones en los ajustes del teléfono.",
   "Lembretes: ligados": "Recordatorios: sí",
   "Lembretes: desligados": "Recordatorios: no",
+  // remover anúncios
+  "Remover anúncios": "Quitar anuncios",
+  "Jogue uma partida atrás da outra, sem o anúncio de tela cheia entre elas.": "Juega una partida tras otra, sin el anuncio de pantalla completa entre ellas.",
+  "Os vídeos que você escolhe assistir, para reviver ou ganhar moedas, continuam disponíveis.": "Los videos que eliges ver, para revivir o ganar monedas, siguen disponibles.",
+  "Pagamento único, sem assinatura. Vale também se você trocar de celular com a mesma conta da loja.": "Pago único, sin suscripción. También vale si cambias de celular con la misma cuenta de la tienda.",
+  "Anúncios removidos ✓": "Anuncios quitados ✓",
+  "Comprar por {p}": "Comprar por {p}",
+  "Pronto, sem anúncios entre partidas!": "¡Listo, sin anuncios entre partidas!",
+  "Pagamento em análise. Libera assim que for aprovado.": "Pago en revisión. Se activa en cuanto se apruebe.",
+  "A compra não foi concluída. Tente de novo.": "La compra no se completó. Inténtalo de nuevo.",
 };

@@ -6,6 +6,7 @@ import {
 import * as net from './net.js';
 import { MAG_F, MAG_REACH } from './verify.js';
 import * as ads from './ads.js';
+import { criarCompras, PRODUTO } from './compras.js';
 import { initAnalytics, track, screen, setProps } from './analytics.js';
 import { planejar, perguntar, entregues } from './lembretes.js';
 import { drawCave, drawObstacle, paletteAt, phaseIndex, phaseOf, usePhases } from './art.js';
@@ -280,12 +281,13 @@ const canvas = $('game');
 const ctx = canvas.getContext('2d', { alpha: false });   // opaco: a tela não precisa ser misturada com o fundo da página
 const mainCtx = ctx;
 const screens = {};
-for (const id of ['start', 'over', 'cont', 'ad', 'rank', 'stats', 'skinsScr', 'help', 'mais']) screens[id] = $(id);
+for (const id of ['start', 'over', 'cont', 'ad', 'rank', 'stats', 'skinsScr', 'help', 'mais', 'semAds']) screens[id] = $(id);
 let cur = null, prev = null;
 function show(name) { cur = name; for (const k in screens) screens[k].classList.toggle('on', k === name); if (name && name !== 'ad') screen(name); }
 // abre uma subtela lembrando de onde veio (menu ou fim de partida)
 function go(name) {
   prev = cur;
+  if (name === 'semAds') track('compra_vista', { onde: cur === 'start' ? 'menu' : 'loja' });
   show(name);
   if (name === 'rank') openRank();
   if (name === 'stats') renderStats();
@@ -801,6 +803,7 @@ const saveAdLog = () => localStorage.setItem('fdd:ads', JSON.stringify(adLog));
 function noteAdShown() { adLog.last = Date.now(); adLog.since = 0; saveAdLog(); }
 async function maybeInterstitial(rewardedThisRun) {
   adLog.since++; saveAdLog();
+  if (compras.semAnuncios()) return;
   if (!ads.interstitialsOn() || rewardedThisRun || run.convite) return;   // nunca convite e anúncio juntos: fica para a próxima
   if (store.plays < 3 || adLog.n >= 10 || adLog.since < 2 || Date.now() - adLog.last < 60000) return;
   adLog.n++; noteAdShown();
@@ -997,10 +1000,42 @@ function nomeBotao(b) {
   return b.id || (d.go ? 'abrir_' + d.go : 'back' in d ? 'voltar' : d.tab ? 'aba_' + d.tab : d.period ? 'periodo_' + d.period : d.scope ? 'escopo_' + d.scope
     : b.closest('#skins') ? 'item_loja' : b.closest('#langs') ? 'idioma' : b.closest('#nickBox') ? 'apelido' : b.tagName === 'A' ? 'link' : 'outro');
 }
+// marcos de uma vez por aparelho: ações que o Google Ads pode buscar em vez da instalação
+function marco(nome) {
+  const k = 'fdd:marco:' + nome;
+  if (localStorage.getItem(k)) return;
+  localStorage.setItem(k, DAY); track(nome, { dias: diasDeJogo() });
+}
 let nErros = 0;
 const erro = (m, onde) => { if (nErros++ < 5) track('erro_js', { msg: m, onde }); };
 window.addEventListener('error', (e) => erro(e.message, `${String(e.filename || '').split('/').pop()}:${e.lineno}`));
 window.addEventListener('unhandledrejection', (e) => erro(e.reason?.message || e.reason, 'promessa'));
+
+// ---------- remover anúncios (compra de verdade, só no app) ----------
+const compras = criarCompras({ plugin: ads.native ? window.Capacitor.Plugins.NativePurchases : DEBUG ? window.__NP : null, mudou: pintarCompra });
+// Sem o produto na loja (site, iPhone por enquanto) nada aparece; já comprado, some do menu e fica o aviso na loja.
+function pintarCompra() {
+  const tem = compras.semAnuncios(), preco = compras.preco();
+  $('semAdsMenu').hidden = tem || !preco;
+  $('semAdsLoja').hidden = !tem && !preco;
+  $('semAdsLoja').textContent = tem ? t('Anúncios removidos ✓') : t('Remover anúncios');
+  $('semAdsBtn').textContent = tem ? t('Anúncios removidos ✓') : t('Comprar por {p}', { p: preco });
+  $('semAdsBtn').disabled = tem;
+}
+$('semAdsBtn').onclick = async (e) => {
+  e.stopPropagation();
+  $('semAdsBtn').disabled = true;
+  track('compra_inicio', { id: PRODUTO });
+  const r = await compras.comprar();
+  track('compra_fim', { id: PRODUTO, resultado: r });   // o valor da venda vem do próprio Firebase (in_app_purchase)
+  if (r === 'ok') setProps({ sem_anuncios: 'sim' });
+  if (r !== 'cancelou') toast(r === 'ok' ? t('Pronto, sem anúncios entre partidas!') : r === 'pendente' ? t('Pagamento em análise. Libera assim que for aprovado.') : t('A compra não foi concluída. Tente de novo.'));
+  pintarCompra();
+};
+pintarCompra();
+compras.iniciar();
+// voltou ao app: um pagamento pendente pode ter sido aprovado
+document.addEventListener('visibilitychange', () => { if (!document.hidden && compras.preco() && cur !== 'semAds') compras.conferir(); });
 
 // ---------- lembretes (só no app) ----------
 // Notificações locais: a regra de quando e quantas está em src/lembretes.js.
@@ -1149,7 +1184,9 @@ function finalizeRun() {
   if (store.runs.length > 5) store.runs.shift();
   saveStore();
   totalPartidas++; localStorage.setItem('fdd:partidas', String(totalPartidas));
-  if (totalPartidas === 3 || totalPartidas === 10) track(`jogou_${totalPartidas}`, { dias: diasDeJogo() });
+  if ([3, 5, 10].includes(totalPartidas)) track(`jogou_${totalPartidas}`, { dias: diasDeJogo() });
+  const seguidos = streakInfo().current;
+  if (seguidos >= 2) marco('seguidos_2'); if (seguidos >= 3) marco('seguidos_3');
   setProps({ partidas: faixa(totalPartidas), streak: streakInfo().current });
   localStorage.setItem('fdd:hora', String(new Date().getHours()));
   agendarLembretes();
@@ -1334,7 +1371,7 @@ function tick() {
   const m = meters(player.x), sc = m + run.xp;
   if (m >= lastMeter + 100) { lastMeter = m - (m % 100); banners.push({ kind: 'meter', text: `${lastMeter} m`, t: 0 }); sfx('meter'); }
   const ph = phaseIndex(player.x);
-  if (ph > curPhase) { curPhase = ph; banners.push({ kind: 'phase', text: t('Fase {n}', { n: ph + 1 }), sub: t(phaseOf(ph).name) + (cave.v >= 2 ? ' · ' + (CAPI ? LAGOA_STYLES[cave.styleAt(player.x).id] || '' : t(cave.styleAt(player.x).name)) : ''), t: 0 }); sfx('phase'); track('phase_reach', { phase: ph + 1, revives: run.revives.length }); }
+  if (ph > curPhase) { curPhase = ph; banners.push({ kind: 'phase', text: t('Fase {n}', { n: ph + 1 }), sub: t(phaseOf(ph).name) + (cave.v >= 2 ? ' · ' + (CAPI ? LAGOA_STYLES[cave.styleAt(player.x).id] || '' : t(cave.styleAt(player.x).name)) : ''), t: 0 }); sfx('phase'); track('phase_reach', { phase: ph + 1, revives: run.revives.length }); if (ph + 1 >= 5) marco('fase_5'); if (ph + 1 >= 10) marco('fase_10'); }
   if (!recordShown && store.best >= 20 && sc > store.best) {
     recordShown = true;
     banners.push({ kind: 'record', text: t('Novo recorde!'), t: 0 });
@@ -2178,7 +2215,7 @@ renderSkins();
 setTimeout(checkPrizes, 2500);
 setTimeout(syncStyle, 4000);
 requestAnimationFrame(loop);
-initAnalytics({ lang: LANG, streak: streakInfo().current, partidas: faixa(totalPartidas), dias: faixa(diasDeJogo()), lembretes: lembra.ligado ? 'sim' : 'nao' });
+initAnalytics({ lang: LANG, streak: streakInfo().current, partidas: faixa(totalPartidas), dias: faixa(diasDeJogo()), lembretes: lembra.ligado ? 'sim' : 'nao', sem_anuncios: compras.semAnuncios() ? 'sim' : 'nao' });
 load().then(() => track('abertura', { ms: Math.round(performance.now()), primeira: introRuns === 0, dias: diasDeJogo(), streak: streakInfo().current, online: net.online() && navigator.onLine }));
 if (diasDeJogo() >= 1 && !localStorage.getItem('fdd:voltou')) { localStorage.setItem('fdd:voltou', DAY); track('voltou', { dias: diasDeJogo() }); }
 
@@ -2191,7 +2228,7 @@ const CapApp = ads.native && window.Capacitor.Plugins.App;
 if (CapApp) {
   // botão voltar do Android: fecha a subtela; no menu, sai do app; durante a partida, não faz nada
   CapApp.addListener('backButton', () => {
-    if (['rank', 'stats', 'skinsScr', 'help', 'mais'].includes(cur)) back();
+    if (['rank', 'stats', 'skinsScr', 'help', 'mais', 'semAds'].includes(cur)) back();
     else if (cur === 'over') toMenu();
     else if (cur === 'cont') declineRevive('back');
     else if (cur === 'start') CapApp.exitApp();

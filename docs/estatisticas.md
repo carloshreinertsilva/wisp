@@ -9,7 +9,9 @@ Com `?debug` ou no servidor local nada é enviado; com `?debug` os eventos ficam
 | Pergunta | Evento | Parâmetros |
 |---|---|---|
 | Quantos baixaram e abriram? | `first_open` (automático), `abertura` | `ms` (tempo de carregamento), `primeira`, `dias`, `streak`, `online` |
-| Quantos instalaram e jogaram de verdade? | `primeira_partida`, `jogou_3`, `jogou_10` | uma vez por aparelho |
+| Quantos instalaram e jogaram de verdade? | `primeira_partida`, `jogou_3`, `jogou_5`, `jogou_10` | uma vez por aparelho |
+| Quantos chegam longe ou criam o hábito? | `fase_5`, `fase_10`, `seguidos_2`, `seguidos_3` (dias seguidos jogando) | uma vez por aparelho |
+| Quantos compram "Remover anúncios"? | `compra_vista` → `compra_inicio` → `compra_fim` | `onde`, `resultado` |
 | Quantos voltaram em outro dia? | `voltou` e o relatório de retenção | `dias` |
 | Quantas partidas e como terminam? | `run_start`, `crash`, `run_end` | `distance`, `phase`, `seconds`, `touches`, `powers`, `revives` |
 | Até que fase chegam? | `phase_reach` | `phase` |
@@ -27,7 +29,7 @@ Com `?debug` ou no servidor local nada é enviado; com `?debug` os eventos ficam
 | Compartilham? | `share` | `distance`, `method` |
 | O jogo quebrou? | `erro_js` | `msg`, `onde` |
 
-Propriedades do jogador (para filtrar qualquer relatório): `partidas`, `dias`, `streak`, `lembretes`, `lang`.
+Propriedades do jogador (para filtrar qualquer relatório): `partidas`, `dias`, `streak`, `lembretes`, `sem_anuncios`, `lang`.
 
 ## Limites do que dá para saber
 
@@ -46,7 +48,7 @@ Administrador → Definições personalizadas. Sem isso o parâmetro é coletado
 - **Dimensões do evento:** `phase`, `botao`, `tela`, `tipo`, `onde`, `dias`, `origem`, `ligado`, `ganhou`, `kind`, `motivo`
 - **Métricas do evento:** `distance`, `seconds`, `jogando_s`, `tela_s`
 - **Dimensões do usuário:** `partidas`, `dias`, `streak`, `lembretes`
-- **Eventos principais** (depois importados no Google Ads): `primeira_partida`, `jogou_3`
+- **Eventos principais** (depois importados no Google Ads): `primeira_partida`, `jogou_3`, `jogou_5`, `seguidos_2`, `seguidos_3`, `fase_5`, `fase_10`
 
 ## Metas para decidir
 
