@@ -271,4 +271,8 @@ export const en = {
   "Pronto, sem anúncios entre partidas!": "Done, no more ads between runs!",
   "Pagamento em análise. Libera assim que for aprovado.": "Payment pending. It unlocks once approved.",
   "A compra não foi concluída. Tente de novo.": "The purchase didn't go through. Try again.",
+  "Restaurar compra": "Restore purchase",
+  "Compra restaurada!": "Purchase restored!",
+  "Nenhuma compra encontrada nesta conta.": "No purchase found on this account.",
+  "Não deu para restaurar. Tente de novo.": "Couldn't restore. Try again.",
 };

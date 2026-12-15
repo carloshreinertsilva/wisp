@@ -35,5 +35,12 @@ for (const [code, r] of [['USER_CANCELED', 'cancelou'], ['PURCHASE_PENDING', 'pe
     const c = criarCompras({ plugin: p, guarda: guarda() }); await c.iniciar(); assert.equal(await c.comprar(), 'ok');
   }
 }
+{ // restaurar (iPhone): acha, não acha, desistiu, falhou
+  const p = loja(); p.restorePurchases = async () => {}; const c = criarCompras({ plugin: p, guarda: guarda() }); await c.iniciar();
+  assert.equal(await c.restaurar(), 'nada');
+  p.restorePurchases = async () => { p.lista = [compra({ purchaseState: undefined })]; }; assert.equal(await c.restaurar(), 'ok'); assert.equal(c.semAnuncios(), true);
+  p.restorePurchases = async () => { throw new Error('User cancelled'); }; assert.equal(await c.restaurar(), 'cancelou');
+  p.restorePurchases = async () => { throw new Error('rede'); }; assert.equal(await c.restaurar(), 'erro');
+}
 { const c = criarCompras({ plugin: null, guarda: guarda() }); await c.iniciar(); assert.equal(c.preco(), ''); }
 console.log('compras: tudo certo');

@@ -272,4 +272,8 @@ export const es = {
   "Pronto, sem anúncios entre partidas!": "¡Listo, sin anuncios entre partidas!",
   "Pagamento em análise. Libera assim que for aprovado.": "Pago en revisión. Se activa en cuanto se apruebe.",
   "A compra não foi concluída. Tente de novo.": "La compra no se completó. Inténtalo de nuevo.",
+  "Restaurar compra": "Restaurar compra",
+  "Compra restaurada!": "¡Compra restaurada!",
+  "Nenhuma compra encontrada nesta conta.": "No hay ninguna compra en esta cuenta.",
+  "Não deu para restaurar. Tente de novo.": "No se pudo restaurar. Inténtalo de nuevo.",
 };

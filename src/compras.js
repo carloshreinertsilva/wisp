@@ -1,4 +1,4 @@
-// Compra única "Remover anúncios" (Google Play; no iPhone, quando o produto existir na App Store).
+// Compra única "Remover anúncios" (Google Play e App Store).
 // Tira só o anúncio de tela cheia entre partidas. Os vídeos opcionais (reviver, moedas) continuam,
 // porque é a pessoa que escolhe assistir. A loja é quem diz se a compra vale: a cada abertura o jogo
 // pergunta de novo, o que também devolve a compra a quem troca de celular ou reinstala.
@@ -56,7 +56,7 @@ export function criarCompras({ plugin, guarda = localStorage, mudou = () => {} }
       if (valida({ productIdentifier: PRODUTO, ...c })) { marcar(true); return 'ok'; }
       return String(c?.purchaseState) === '2' ? 'pendente' : 'erro';
     } catch (e) {
-      if (e?.code === 'PURCHASE_PENDING') return 'pendente';
+      if (e?.code === 'PURCHASE_PENDING' || /pending/i.test(e?.message || '')) return 'pendente';
       if (e?.code === 'ITEM_ALREADY_OWNED') return (await conferir()) ? 'ok' : 'erro';
       if (e?.code === 'USER_CANCELED' || /cancel/i.test(e?.message || '')) return 'cancelou';
       console.log('[compras] falhou', e?.code, e?.message);
@@ -65,5 +65,17 @@ export function criarCompras({ plugin, guarda = localStorage, mudou = () => {} }
     } finally { comprando = false; }
   }
 
-  return { iniciar, conferir, comprar, buscarPreco, semAnuncios: tem, preco: () => produto?.priceString || '', valor: () => ({ value: produto?.price, currency: produto?.currencyCode }) };
+  // Botão "Restaurar compra", que a Apple exige no iPhone. 'ok', 'nada', 'cancelou' ou 'erro'
+  async function restaurar() {
+    if (!plugin || comprando) return 'erro';
+    comprando = true;
+    try { await plugin.restorePurchases(); }
+    catch (e) {
+      console.log('[compras] restaurar falhou', e?.message);
+      return /cancel/i.test(e?.message || '') ? 'cancelou' : 'erro';
+    } finally { comprando = false; }
+    return (await conferir()) ? 'ok' : 'nada';
+  }
+
+  return { iniciar, conferir, comprar, restaurar, buscarPreco, semAnuncios: tem, preco: () => produto?.priceString || '', valor: () => ({ value: produto?.price, currency: produto?.currencyCode }) };
 }

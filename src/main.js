@@ -28,12 +28,12 @@ const DEBUG = params.has('debug');
 // CapiWisp!: capivara-fantasma, filhotes e lagoa (src/capi.js, src/lagoa.js). ?classico mostra o Wisp! original.
 if (CAPI) usePhases(LAGOA_PHASES);
 // Dois jeitos de jogar, à escolha do jogador (botão no menu, lembrado no aparelho):
-// em pé (padrão): o jogador sobe pela caverna e "segurar" leva para a direita;
-// deitado: o modo original, da esquerda para a direita, e "segurar" sobe.
+// em pé: o jogador sobe pela caverna e "segurar" leva para a direita;
+// deitado (padrão): o modo original, da esquerda para a direita, e "segurar" sobe.
 // Só a câmera muda; a simulação é a mesma, então fantasmas e ranking valem nos dois.
 // ?horizontal / ?vertical forçam um modo (testes).
 const ORIENT_KEY = 'fdd:orient';
-let VERT = params.has('horizontal') ? false : params.has('vertical') ? true : localStorage.getItem(ORIENT_KEY) !== 'h';
+let VERT = params.has('horizontal') ? false : params.has('vertical') ? true : localStorage.getItem(ORIENT_KEY) === 'v';
 // direção "para cima" na tela, em coordenadas do mundo (para almas, confete e gravidade das partículas)
 let UPX = VERT ? 1 : 0, UPY = VERT ? 0 : -1;
 // desempenho: quantos fantasmas são desenhados (todos continuam simulados e contados)
@@ -1023,7 +1023,8 @@ window.addEventListener('unhandledrejection', (e) => erro(e.reason?.message || e
 
 // ---------- remover anúncios (compra de verdade, só no app) ----------
 const compras = criarCompras({ plugin: ads.native ? window.Capacitor.Plugins.NativePurchases : DEBUG ? window.__NP : null, mudou: pintarCompra });
-// Sem o produto na loja (site, iPhone por enquanto) nada aparece; já comprado, some do menu e fica o aviso na loja.
+const compraApple = ads.native ? window.Capacitor.getPlatform() === 'ios' : DEBUG && !!window.__NP?.restorePurchases;
+// Sem o produto na loja (site, por exemplo) nada aparece; já comprado, some do menu e fica o aviso na loja.
 function pintarCompra() {
   const tem = compras.semAnuncios(), preco = compras.preco();
   $('semAdsMenu').hidden = tem || !preco;
@@ -1031,6 +1032,7 @@ function pintarCompra() {
   $('semAdsLoja').textContent = tem ? t('Anúncios removidos ✓') : t('Remover anúncios');
   $('semAdsBtn').textContent = tem ? t('Anúncios removidos ✓') : t('Comprar por {p}', { p: preco });
   $('semAdsBtn').disabled = tem;
+  $('semAdsRestaurar').hidden = tem || !compraApple;
 }
 $('semAdsBtn').onclick = async (e) => {
   e.stopPropagation();
@@ -1040,6 +1042,16 @@ $('semAdsBtn').onclick = async (e) => {
   track('compra_fim', { id: PRODUTO, resultado: r });   // o valor da venda vem do próprio Firebase (in_app_purchase)
   if (r === 'ok') setProps({ sem_anuncios: 'sim' });
   if (r !== 'cancelou') toast(r === 'ok' ? t('Pronto, sem anúncios entre partidas!') : r === 'pendente' ? t('Pagamento em análise. Libera assim que for aprovado.') : t('A compra não foi concluída. Tente de novo.'));
+  pintarCompra();
+};
+$('semAdsRestaurar').onclick = async (e) => {
+  e.stopPropagation();
+  $('semAdsRestaurar').disabled = true;
+  const r = await compras.restaurar();
+  $('semAdsRestaurar').disabled = false;
+  track('compra_restaurar', { id: PRODUTO, resultado: r });
+  if (r === 'ok') setProps({ sem_anuncios: 'sim' });
+  if (r !== 'cancelou') toast(r === 'ok' ? t('Compra restaurada!') : r === 'nada' ? t('Nenhuma compra encontrada nesta conta.') : t('Não deu para restaurar. Tente de novo.'));
   pintarCompra();
 };
 pintarCompra();

@@ -28,6 +28,18 @@
   document.getElementById('s').textContent = q.get('s') || '';
   document.getElementById('i').src = q.get('img');
   if (q.get('c')) document.body.style.setProperty('--c', q.get('c'));
+  // App Store deitado: título numa linha só e a tela do jogo, larga, embaixo
+  if (q.get('w')) {
+    const w = Number(q.get('w')), h = Number(q.get('h')), ph = document.querySelector('.phone'), ipad = q.get('ipad');
+    document.getElementById('t').innerHTML = document.getElementById('t').innerHTML.replace(/<br>/g, ' ');
+    for (const e of [document.documentElement, document.body]) { e.style.width = w + 'px'; e.style.height = h + 'px'; }
+    document.querySelector('.head').style.top = ipad ? '56px' : '32px';
+    document.querySelector('h1').style.fontSize = ipad ? '88px' : '80px';
+    document.getElementById('s').style.cssText = `margin-top:${ipad ? 16 : 8}px;font-size:${ipad ? 38 : 32}px`;
+    const pw = ipad ? 1060 : 1180, asp = ipad ? 4 / 3 : 956 / 440;
+    Object.assign(ph.style, { width: pw + 'px', height: pw / asp + 'px', left: (w - pw) / 2 - 10 + 'px', top: (ipad ? 240 : 190) + 'px', borderRadius: ipad ? '36px' : '48px' });
+    const [a, b] = document.querySelectorAll('.star'); a.style.top = '250px'; b.style.top = '180px';
+  } else
   // moldura mais alta (App Store): o celular cresce para ocupar a altura extra
   if (q.get('h')) {
     const h = Number(q.get('h')), ph = document.querySelector('.phone');

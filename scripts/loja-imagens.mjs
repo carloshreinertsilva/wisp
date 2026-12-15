@@ -13,8 +13,9 @@ const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application
 const BASE = process.env.BASE || 'http://localhost:5173';
 // páginas das molduras (loja/): pelo mesmo servidor ou direto do disco (LOJA=file:///D:/Claude/Wordle/loja)
 const LOJA = process.env.LOJA || `${BASE}/loja`;
-// APPSTORE=1: capturas da App Store (iPhone 6,9", 1320x2868) em loja/appstore/, sem a imagem de destaque.
-// IPAD=1 junto: capturas do iPad 13" (2048x2732) em loja/appstore/ipad/.
+// APPSTORE=1: capturas da App Store (iPhone 6,9", 2868x1320) em loja/appstore/, sem a imagem de destaque.
+// IPAD=1 junto: capturas do iPad 13" (2732x2048) em loja/appstore/ipad/.
+// Na App Store o jogo aparece deitado (o modo padrão); na Play, em pé.
 const IOS = !!process.env.APPSTORE, IPAD = IOS && !!process.env.IPAD;
 const OUT = new URL(IPAD ? '../loja/appstore/ipad/' : IOS ? '../loja/appstore/' : '../loja/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const PORT = 9333;
@@ -148,8 +149,8 @@ const dir = lang === 'pt' ? '' : lang + '/';
 mkdirSync(join(OUT, dir, 'capturas'), { recursive: true });
 const tx = TEXTOS[lang];
 // ---------- capturas do celular (400x800 com densidade 2 = 800x1600) ----------
-if (IPAD) await view(768, 1024, 2); else await view(400, 800, IOS ? 3 : 2);
-await go(`${BASE}/?debug&bots=150&lang=${lang}`);
+if (IPAD) await view(1024, 768, 2); else if (IOS) await view(956, 440, 3); else await view(400, 800, 2);
+await go(`${BASE}/?debug&bots=150&${IOS ? 'horizontal' : 'vertical'}&lang=${lang}`);
 await until(`window.__fdd && window.__fdd.state === 'ready' && document.getElementById('loading').classList.contains('done')`);
 await sleep(3200);
 // fora das imagens: o convite para outros jogos e a linha miúda da loja
@@ -200,16 +201,16 @@ await shot(dir + 'destaque-1024x500.png');
 
 // ---------- molduras com título (1080x1920) ----------
 const CAPS = tx.caps.map(([t, s], i) => [ARQS[i], t, s, CORES[i]]);
-// App Store: a mesma moldura, mais alta (1080x2346,5 em CSS, gravada a 1320x2868)
-const OW = IPAD ? 2048 : 1320, OH = IPAD ? 2732 : 2868;
-const H = IOS ? OH * 1080 / OW : 1920;
-await view(1080, Math.ceil(H), 1, false);
+// App Store: moldura deitada (1440 de largura em CSS)
+const OW = IPAD ? 2732 : 2868, OH = IPAD ? 2048 : 1320;
+const W = IOS ? 1440 : 1080, H = IOS ? OH * W / OW : 1920;
+await view(W, Math.ceil(H), 1, false);
 for (const [i, [f, t, s, c]] of CAPS.entries()) {
-  const q = new URLSearchParams({ img: `${IPAD ? 'appstore/ipad/' : IOS ? 'appstore/' : ''}${dir}capturas/${f}.png`, t, s, c, ...(IOS ? { h: String(H) } : {}), ...(IPAD ? { ipad: '1' } : {}) });
+  const q = new URLSearchParams({ img: `${IPAD ? 'appstore/ipad/' : IOS ? 'appstore/' : ''}${dir}capturas/${f}.png`, t, s, c, ...(IOS ? { w: String(W), h: String(H) } : {}), ...(IPAD ? { ipad: '1' } : {}) });
   await go(`${LOJA}/captura.html?${q}`);
   await js(`Promise.all([document.fonts.ready, new Promise((r) => { const i = document.getElementById('i'); i.complete ? r() : i.onload = r; })]).then(() => 1)`);
   await sleep(200);
-  await shot(`${dir}captura-${i + 1}.png`, IOS ? { x: 0, y: 0, width: 1080, height: H, scale: OW / 1080 } : undefined);
+  await shot(`${dir}captura-${i + 1}.png`, IOS ? { x: 0, y: 0, width: W, height: H, scale: OW / W } : undefined);
 }
 }
 
