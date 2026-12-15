@@ -1029,7 +1029,9 @@ function pintarCompra() {
   const tem = compras.semAnuncios(), preco = compras.preco();
   $('semAdsMenu').hidden = tem || !preco;
   $('semAdsLoja').hidden = !tem && !preco;
-  $('semAdsLoja').textContent = tem ? t('Anúncios removidos ✓') : t('Remover anúncios');
+  $('semAdsLoja').classList.toggle('tem', tem);
+  $('semAdsTxt').textContent = tem ? t('Anúncios removidos ✓') : t('Remover anúncios');
+  $('semAdsPreco').textContent = tem ? '' : preco;
   $('semAdsBtn').textContent = tem ? t('Anúncios removidos ✓') : t('Comprar por {p}', { p: preco });
   $('semAdsBtn').disabled = tem;
   $('semAdsRestaurar').hidden = tem || !compraApple;
@@ -1395,7 +1397,7 @@ function tick() {
   const m = meters(player.x), sc = m + run.xp;
   if (m >= lastMeter + 100) { lastMeter = m - (m % 100); banners.push({ kind: 'meter', text: `${lastMeter} m`, t: 0 }); sfx('meter'); }
   const ph = phaseIndex(player.x);
-  if (ph > curPhase) { curPhase = ph; banners.push({ kind: 'phase', text: t('Fase {n}', { n: ph + 1 }), sub: t(phaseOf(ph).name) + (cave.v >= 2 ? ' · ' + (CAPI ? LAGOA_STYLES[cave.styleAt(player.x).id] || '' : t(cave.styleAt(player.x).name)) : ''), t: 0 }); sfx('phase'); track('phase_reach', { phase: ph + 1, revives: run.revives.length }); if (ph + 1 >= 5) marco('fase_5'); if (ph + 1 >= 10) marco('fase_10'); }
+  if (ph > curPhase) { curPhase = ph; banners.push({ kind: 'phase', text: t('Fase {n}', { n: ph + 1 }), sub: t(phaseOf(ph).name) + (cave.v >= 2 ? ' · ' + t(CAPI ? LAGOA_STYLES[cave.styleAt(player.x).id] || '' : cave.styleAt(player.x).name) : ''), t: 0 }); sfx('phase'); track('phase_reach', { phase: ph + 1, revives: run.revives.length }); if (ph + 1 >= 5) marco('fase_5'); if (ph + 1 >= 10) marco('fase_10'); }
   if (!recordShown && store.best >= 20 && sc > store.best) {
     recordShown = true;
     banners.push({ kind: 'record', text: t('Novo recorde!'), t: 0 });

@@ -15,7 +15,7 @@ const BASE = process.env.BASE || 'http://localhost:5173';
 const LOJA = process.env.LOJA || `${BASE}/loja`;
 // APPSTORE=1: capturas da App Store (iPhone 6,9", 2868x1320) em loja/appstore/, sem a imagem de destaque.
 // IPAD=1 junto: capturas do iPad 13" (2732x2048) em loja/appstore/ipad/.
-// Na App Store o jogo aparece deitado (o modo padrão); na Play, em pé.
+// O jogo corre na horizontal (o modo padrão) nas duas: celular em pé na Play, virado de lado na App Store.
 const IOS = !!process.env.APPSTORE, IPAD = IOS && !!process.env.IPAD;
 const OUT = new URL(IPAD ? '../loja/appstore/ipad/' : IOS ? '../loja/appstore/' : '../loja/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const PORT = 9333;
@@ -150,7 +150,7 @@ mkdirSync(join(OUT, dir, 'capturas'), { recursive: true });
 const tx = TEXTOS[lang];
 // ---------- capturas do celular (400x800 com densidade 2 = 800x1600) ----------
 if (IPAD) await view(1024, 768, 2); else if (IOS) await view(956, 440, 3); else await view(400, 800, 2);
-await go(`${BASE}/?debug&bots=150&${IOS ? 'horizontal' : 'vertical'}&lang=${lang}`);
+await go(`${BASE}/?debug&bots=150&horizontal&lang=${lang}`);
 await until(`window.__fdd && window.__fdd.state === 'ready' && document.getElementById('loading').classList.contains('done')`);
 await sleep(3200);
 // fora das imagens: o convite para outros jogos e a linha miúda da loja
