@@ -2324,16 +2324,10 @@ $('orientBtn').onclick = (e) => {
   sprites.clear(); spriteK = 0; camYv = H / 2;   // os olhos do sprite mudam com o modo
   resetAttract();
   paintOrient();
-  girarTela();
   toast(VERT ? t('Modo em pé') : t('Modo deitado'));
   track('orientation', { mode: VERT ? 'vertical' : 'horizontal' });
 };
 paintOrient();
-// app Android: a tela fica presa no modo escolhido (abre deitada; em pé só se o jogador trocar)
-function girarTela() {
-  if (ads.native && window.Capacitor.getPlatform() === 'android') window.Capacitor.Plugins.Tela?.girar({ emPe: VERT })?.catch?.(() => {});
-}
-girarTela();
 
 $('playBtn').onclick = (e) => { e.stopPropagation(); sfx('play'); arm(); };
 $('againBtn').onclick = () => { input.down = false; sfx('play'); playAgain(); };

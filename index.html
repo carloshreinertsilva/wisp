@@ -302,10 +302,10 @@
   html.capi .bar .e, html.capi .wallet, html.capi .ctimer { background:#5a3618; }
   html.capi #shopPrev, html.capi .skin.trailsw { background:radial-gradient(ellipse at 60% 50%, #4fc3d9, #1f7fa8 75%); }
   html.capi .big { text-shadow:0 7px 0 var(--violet-d), 0 0 30px rgba(255,210,140,.45); }
-  /* ---------- celular deitado (o modo padrão) ---------- */
+  /* ---------- celular virado de lado ---------- */
   @media (orientation:landscape) and (max-height:560px) {
     .screen, #start { padding:10px max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
-    .topbar { position:absolute; top:10px; left:0; width:auto; right:0; padding:0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); align-items:flex-start; }
+    .topbar { position:absolute; top:max(10px, env(safe-area-inset-top)); left:0; width:auto; right:0; padding:0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); align-items:flex-start; }
     #start { justify-content:flex-end; }
     .title-mid { margin:auto 0; padding-top:26px; }
     html.capi .logo .word { font-size:clamp(52px, 19vh, 84px); }

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
-<!-- Moldura das capturas das lojas: título em cima, captura real do jogo embaixo. Com w e h na URL, deitada.
+<!-- Moldura das capturas da Play Store (1080x1920): título em cima, captura real do jogo embaixo.
      Uso: captura.html?img=capturas/1-menu.png&t=Título&s=Subtítulo&c=#hex (gerado por scripts/loja-imagens.mjs) -->
 <style>
   @font-face { font-family:"Lilita One"; src:url(../assets/fonts/LilitaOne-Regular.ttf); }
@@ -28,7 +28,7 @@
   document.getElementById('s').textContent = q.get('s') || '';
   document.getElementById('i').src = q.get('img');
   if (q.get('c')) document.body.style.setProperty('--c', q.get('c'));
-  // deitado (as duas lojas): título numa linha só e a tela do jogo, larga, embaixo
+  // App Store deitado: título numa linha só e a tela do jogo, larga, embaixo
   if (q.get('w')) {
     const w = Number(q.get('w')), h = Number(q.get('h')), ph = document.querySelector('.phone'), ipad = q.get('ipad');
     document.getElementById('t').innerHTML = document.getElementById('t').innerHTML.replace(/<br>/g, ' ');
@@ -36,7 +36,7 @@
     document.querySelector('.head').style.top = ipad ? '56px' : '32px';
     document.querySelector('h1').style.fontSize = ipad ? '88px' : '80px';
     document.getElementById('s').style.cssText = `margin-top:${ipad ? 16 : 8}px;font-size:${ipad ? 38 : 32}px`;
-    const pw = ipad ? 1060 : q.get('play') ? 1270 : 1180, asp = ipad ? 4 / 3 : 956 / 440;
+    const pw = ipad ? 1060 : 1180, asp = ipad ? 4 / 3 : 956 / 440;
     Object.assign(ph.style, { width: pw + 'px', height: pw / asp + 'px', left: (w - pw) / 2 - 10 + 'px', top: (ipad ? 240 : 190) + 'px', borderRadius: ipad ? '36px' : '48px' });
     const [a, b] = document.querySelectorAll('.star'); a.style.top = '250px'; b.style.top = '180px';
   } else
