@@ -6,6 +6,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { en } from '../src/i18n/en.js';
 import { es } from '../src/i18n/es.js';
+import { LAGOA_STYLES } from '../src/lagoa.js';
 
 const keys = new Set();
 const lit = `'((?:[^'\\\\]|\\\\.)*)'`;
@@ -14,8 +15,9 @@ for (const f of readdirSync('src').filter((f) => f.endsWith('.js'))) {
   for (const m of src.matchAll(new RegExp(`\\bt\\(\\s*${lit}`, 'g'))) keys.add(m[1]);
   for (const m of src.matchAll(new RegExp(`\\bt\\(\\s*\\w+\\s*\\?\\s*${lit}\\s*:\\s*${lit}`, 'g'))) { keys.add(m[1]); keys.add(m[2]); }
   for (const m of src.matchAll(new RegExp(`\\btn\\([^,]+,\\s*${lit}\\s*,\\s*${lit}`, 'g'))) { keys.add(m[1]); keys.add(m[2]); }
-  if (f === 'main.js' || f === 'art.js') for (const m of src.matchAll(new RegExp(`\\bname:\\s*${lit}`, 'g'))) keys.add(m[1]);
+  if (['main.js', 'art.js', 'lagoa.js'].includes(f)) for (const m of src.matchAll(new RegExp(`\\bname:\\s*${lit}`, 'g'))) keys.add(m[1]);
 }
+for (const n of Object.values(LAGOA_STYLES)) keys.add(n);
 const html = readFileSync('index.html', 'utf8');
 // conteúdo de cada elemento com data-t, respeitando tags do mesmo nome aninhadas
 for (const m of html.matchAll(/<(\w+)\b[^>]*\sdata-t(?=[\s>])[^>]*>/g)) {
