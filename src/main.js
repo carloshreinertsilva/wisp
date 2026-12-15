@@ -1029,7 +1029,9 @@ function pintarCompra() {
   const tem = compras.semAnuncios(), preco = compras.preco();
   $('semAdsMenu').hidden = tem || !preco;
   $('semAdsLoja').hidden = !tem && !preco;
-  $('semAdsLoja').textContent = tem ? t('Anúncios removidos ✓') : t('Remover anúncios');
+  $('semAdsLoja').classList.toggle('tem', tem);
+  $('semAdsTxt').textContent = tem ? t('Anúncios removidos ✓') : t('Remover anúncios');
+  $('semAdsPreco').textContent = tem ? '' : preco;
   $('semAdsBtn').textContent = tem ? t('Anúncios removidos ✓') : t('Comprar por {p}', { p: preco });
   $('semAdsBtn').disabled = tem;
   $('semAdsRestaurar').hidden = tem || !compraApple;

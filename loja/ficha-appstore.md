@@ -1,4 +1,4 @@
-# CapiWisp! — ficha da App Store (versão 1.1)
+# CapiWisp! — ficha da App Store (versão 1.1.1)
 
 - **App:** App Store Connect id 6844103334, bundle `br.dev.chstech.wisp`, no ar desde 15/12/2026 como Wisp! 1.0
 - **URL de suporte e de marketing:** https://wispgame.vercel.app
@@ -15,15 +15,9 @@
 
 **Novidades:**
 
-O Wisp! virou CapiWisp!
-
-• Uma capivara, uma lagoa nova por dia e seis cenários na mesma corrida
-• Poderes a cada 500 metros: câmera lenta, encolher e ímã
-• Moedas e loja com cores, rastros e emblemas
-• Ranking do dia, da semana e da temporada
-• Deitado ou em pé: troque no menu quando quiser
-• Nova opção para remover os anúncios entre partidas
-• Partidas mais leves e sem travadinhas
+• "Mais jogos" e "Remover anúncios" agora abrem direto do menu
+• "Remover anúncios" ganhou destaque na loja
+• Nomes dos cenários também em inglês e espanhol
 
 **Descrição:**
 
@@ -63,15 +57,9 @@ UM MOTIVO PARA VOLTAR AMANHÃ
 
 **Novidades:**
 
-Wisp! is now CapiWisp!
-
-• One capybara, a new pond every day and six scenes in a single run
-• Powers every 500 meters: slow motion, shrink and magnet
-• Coins and a shop with colors, trails and badges
-• Daily, weekly and season rankings
-• Landscape or portrait: switch in the menu anytime
-• New option to remove the ads between runs
-• Smoother runs with fewer stutters
+• "More games" and "Remove ads" now open straight from the menu
+• "Remove ads" is easier to find in the shop
+• Scene names are now in English
 
 **Descrição:**
 
@@ -111,15 +99,9 @@ At midnight the pond changes and the ranking resets. Keep your streak of days al
 
 **Novidades:**
 
-¡Wisp! ahora es CapiWisp!
-
-• Una capibara, una laguna nueva cada día y seis escenarios en la misma carrera
-• Poderes cada 500 metros: cámara lenta, encoger e imán
-• Monedas y tienda con colores, estelas e insignias
-• Ranking del día, de la semana y de la temporada
-• Acostado o de pie: cámbialo en el menú cuando quieras
-• Nueva opción para quitar los anuncios entre partidas
-• Partidas más ligeras y sin tirones
+• "Más juegos" y "Quitar anuncios" ahora se abren desde el menú
+• "Quitar anuncios" se ve mejor en la tienda
+• Los nombres de los escenarios ahora están en español
 
 **Descrição:**
 
