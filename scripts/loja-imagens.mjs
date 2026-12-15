@@ -1,7 +1,7 @@
 // Gera as imagens da ficha da Play Store a partir do jogo de verdade, com o Chrome sem janela (DevTools Protocol).
 //   1) suba o servidor local na pasta do projeto (python -m http.server 5173)
 //   2) node scripts/loja-imagens.mjs
-// Saída em loja/ (português) e em loja/en/ e loja/es/: destaque-1024x500.png e captura-1..7.png (1080x1920).
+// Saída em loja/ (português) e em loja/en/ e loja/es/: destaque-1024x500.png e captura-1..7.png (1920x1080, jogo deitado).
 // As capturas cruas ficam em capturas/ dentro de cada pasta. Só alguns idiomas: LANGS=en,es node scripts/loja-imagens.mjs
 // O jogo roda com ?debug (nada é enviado ao servidor) e com dados de exemplo para o percentil e a sequência.
 import { spawn } from 'node:child_process';
@@ -15,7 +15,7 @@ const BASE = process.env.BASE || 'http://localhost:5173';
 const LOJA = process.env.LOJA || `${BASE}/loja`;
 // APPSTORE=1: capturas da App Store (iPhone 6,9", 2868x1320) em loja/appstore/, sem a imagem de destaque.
 // IPAD=1 junto: capturas do iPad 13" (2732x2048) em loja/appstore/ipad/.
-// Na App Store o jogo aparece deitado (o modo padrão); na Play, em pé.
+// Nas duas lojas o jogo aparece deitado, que é o modo padrão.
 const IOS = !!process.env.APPSTORE, IPAD = IOS && !!process.env.IPAD;
 const OUT = new URL(IPAD ? '../loja/appstore/ipad/' : IOS ? '../loja/appstore/' : '../loja/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const PORT = 9333;
@@ -148,9 +148,9 @@ async function idioma(lang) {
 const dir = lang === 'pt' ? '' : lang + '/';
 mkdirSync(join(OUT, dir, 'capturas'), { recursive: true });
 const tx = TEXTOS[lang];
-// ---------- capturas do celular (400x800 com densidade 2 = 800x1600) ----------
-if (IPAD) await view(1024, 768, 2); else if (IOS) await view(956, 440, 3); else await view(400, 800, 2);
-await go(`${BASE}/?debug&bots=150&${IOS ? 'horizontal' : 'vertical'}&lang=${lang}`);
+// ---------- capturas do celular, deitado ----------
+if (IPAD) await view(1024, 768, 2); else if (IOS) await view(956, 440, 3); else await view(869, 400, 2.5);
+await go(`${BASE}/?debug&bots=150&horizontal&lang=${lang}`);
 await until(`window.__fdd && window.__fdd.state === 'ready' && document.getElementById('loading').classList.contains('done')`);
 await sleep(3200);
 // fora das imagens: o convite para outros jogos e a linha miúda da loja
@@ -199,18 +199,18 @@ await sleep(300);
 await shot(dir + 'destaque-1024x500.png');
 }
 
-// ---------- molduras com título (1080x1920) ----------
+// ---------- molduras com título ----------
 const CAPS = tx.caps.map(([t, s], i) => [ARQS[i], t, s, CORES[i]]);
-// App Store: moldura deitada (1440 de largura em CSS)
-const OW = IPAD ? 2732 : 2868, OH = IPAD ? 2048 : 1320;
-const W = IOS ? 1440 : 1080, H = IOS ? OH * W / OW : 1920;
+// moldura deitada (1440 de largura em CSS)
+const OW = IPAD ? 2732 : IOS ? 2868 : 1920, OH = IPAD ? 2048 : IOS ? 1320 : 1080;
+const W = 1440, H = OH * W / OW;
 await view(W, Math.ceil(H), 1, false);
 for (const [i, [f, t, s, c]] of CAPS.entries()) {
-  const q = new URLSearchParams({ img: `${IPAD ? 'appstore/ipad/' : IOS ? 'appstore/' : ''}${dir}capturas/${f}.png`, t, s, c, ...(IOS ? { w: String(W), h: String(H) } : {}), ...(IPAD ? { ipad: '1' } : {}) });
+  const q = new URLSearchParams({ img: `${IPAD ? 'appstore/ipad/' : IOS ? 'appstore/' : ''}${dir}capturas/${f}.png`, t, s, c, w: String(W), h: String(H), ...(IPAD ? { ipad: '1' } : {}), ...(IOS ? {} : { play: '1' }) });
   await go(`${LOJA}/captura.html?${q}`);
   await js(`Promise.all([document.fonts.ready, new Promise((r) => { const i = document.getElementById('i'); i.complete ? r() : i.onload = r; })]).then(() => 1)`);
   await sleep(200);
-  await shot(`${dir}captura-${i + 1}.png`, IOS ? { x: 0, y: 0, width: W, height: H, scale: OW / W } : undefined);
+  await shot(`${dir}captura-${i + 1}.png`, { x: 0, y: 0, width: W, height: H, scale: OW / W });
 }
 }
 
