@@ -1,7 +1,7 @@
 // Protótipo CapiWisp!: a caverna vira uma lagoa. Só desenho: a forma do canal, os obstáculos
 // e a colisão são os mesmos da caverna (a água é o "dentro", as margens são as "paredes").
 import { SEG, START_X } from './sim.js';
-import { paletteAt, phaseOf, rgba } from './art.js';
+import { paletteAt, phaseOf, phaseIndex, phaseT, rgba } from './art.js';
 
 // fases da lagoa (rock = grama da margem, deep/mid = água, edge = espuma, glow = flores)
 export const LAGOA_PHASES = [
@@ -27,17 +27,24 @@ function h1(i) { let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b); x ^= x >>> 13; x
 // O que se mexe de verdade (peixes, marolinhas, vitórias-régias, taboas) é desenhado por cima.
 const TW = SEG * 10;
 const tiles = new Map();      // índice do bloco -> canvas
-let livres = [], tileKey = '';
+let livres = [];
+let tK = 0, tVert = null, tLo = 0, tHi = 0, tI0 = NaN, tI1 = NaN;   // para quem os blocos guardados valem
+// Bloco que vem pela frente: pintado em etapas, uma por quadro. Pintar um bloco inteiro de uma vez
+// (grama, areia, água recortada, espuma) custava um quadro perdido a cada ~12 m em celular simples.
+let obra = null;              // {i, c, g, etapa}
 const A = (arr, i) => arr[i < 0 ? 0 : i];
 
 // v: {s, camX, camY, offY, sx, sy, dpr, cw, ch, vert, vw, lo, hi}; lo..hi = faixa lateral do mundo que a câmera alcança
 function drawTiles(ctx, cave, v) {
-  const K = v.dpr * v.s, key = `${K}|${v.vert}|${v.lo}|${v.hi}`;
-  if (key !== tileKey) { tiles.clear(); livres = []; tileKey = key; }
+  const K = v.dpr * v.s;
+  if (K !== tK || v.vert !== tVert || v.lo !== tLo || v.hi !== tHi) { tiles.clear(); livres = []; obra = null; tK = K; tVert = v.vert; tLo = v.lo; tHi = v.hi; tI0 = NaN; }
   const i0 = Math.floor((v.camX - 8) / TW), i1 = Math.floor((v.camX + v.vw + 8) / TW);
-  // a largada fica guardada: toda partida (e a vitrine do menu) recomeça nela, sem engasgo
-  const fixos = Math.floor((START_X + v.vw) / TW);
-  for (const [i, c] of tiles) if ((i < i0 - 1 || i > i1 + 2) && i > fixos) { tiles.delete(i); livres.push(c); }
+  if (i0 !== tI0 || i1 !== tI1) {   // só quando a câmera passa de um bloco para outro
+    tI0 = i0; tI1 = i1;
+    // a largada fica guardada: toda partida (e a vitrine do menu) recomeça nela, sem engasgo
+    const fixos = Math.floor((START_X + v.vw) / TW);
+    for (const [i, c] of tiles) if ((i < i0 - 1 || i > i1 + 2) && i > fixos) { tiles.delete(i); livres.push(c); }
+  }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const ox = v.vert ? Math.round((v.cw / 2 + v.camY * v.s + v.sx) * v.dpr - v.hi * K) : Math.round((v.sx - v.camX * v.s) * v.dpr);
   const oy = v.vert ? Math.round((v.ch + v.camX * v.s + v.sy) * v.dpr) : Math.round((v.offY + v.lo * v.s + v.sy) * v.dpr);
@@ -47,21 +54,28 @@ function drawTiles(ctx, cave, v) {
     if (v.vert) ctx.drawImage(c, ox, oy - Math.floor((i + 1) * TW * K));
     else ctx.drawImage(c, ox + Math.floor(i * TW * K), oy);
   }
-  // adianta o próximo bloco, um por quadro, antes de ele aparecer
-  for (let i = i1 + 1; i <= i1 + 2; i++) if (!tiles.has(i)) { makeTile(cave, i, K, v); break; }
+  // adianta o próximo bloco antes de ele aparecer: uma etapa da pintura por quadro
+  for (let i = i1 + 1; i <= i1 + 2; i++) if (!tiles.has(i)) { makeTile(cave, i, K, v, 1); break; }
 }
 
-function makeTile(cave, i, K, v) {
-  const X0 = Math.floor(i * TW * K), X1 = Math.floor((i + 1) * TW * K), L = Math.ceil((v.hi - v.lo) * K);
-  const c = livres.pop() || document.createElement('canvas');
-  const w = v.vert ? L : X1 - X0, h = v.vert ? X1 - X0 : L;
-  if (c.width !== w) c.width = w;
-  if (c.height !== h) c.height = h;
-  const g = c.getContext('2d', { alpha: false });
-  if (v.vert) g.setTransform(0, -K, -K, 0, v.hi * K, X1); else g.setTransform(K, 0, 0, K, -X0, -v.lo * K);
-  paintTile(g, cave, i * TW - 2, (i + 1) * TW + 2, v.lo, v.hi);
-  tiles.set(i, c);
-  return c;
+// etapas = quantas etapas da pintura fazer agora (sem dizer: todas, o bloco é para já)
+function makeTile(cave, i, K, v, etapas = ETAPAS) {
+  if (!obra || obra.i !== i) {
+    const X0 = Math.floor(i * TW * K), X1 = Math.floor((i + 1) * TW * K), L = Math.ceil((v.hi - v.lo) * K);
+    const c = (obra && obra.c) || livres.pop() || document.createElement('canvas');   // obra largada pela metade: aproveita a tela dela
+    const w = v.vert ? L : X1 - X0, h = v.vert ? X1 - X0 : L;
+    if (c.width !== w) c.width = w;
+    if (c.height !== h) c.height = h;
+    const g = c.getContext('2d', { alpha: false });
+    if (v.vert) g.setTransform(0, -K, -K, 0, v.hi * K, X1); else g.setTransform(K, 0, 0, K, -X0, -v.lo * K);
+    obra = { i, c, g, etapa: 0 };
+  }
+  const o = obra;
+  for (; etapas > 0 && o.etapa < ETAPAS; etapas--) paintTile(o.g, cave, i * TW - 2, (i + 1) * TW + 2, v.lo, v.hi, o.etapa++);
+  if (o.etapa < ETAPAS) return null;
+  obra = null;
+  tiles.set(i, o.c);
+  return o.c;
 }
 
 // cor ao longo do canal: lisa dentro da fase, em degradê no trecho em que uma fase vira a outra
@@ -72,54 +86,68 @@ function alongX(g, x0, x1, key, a = 1) {
   return gr;
 }
 
-function paintTile(g, cave, x0, x1, lo, hi) {
+// A pintura de um bloco, em ETAPAS partes que dão o mesmo desenho de antes quando feitas em ordem:
+// 0 grama e enfeites da margem · 1 areia · 2 água · 3 rasinho claro · 4 espuma
+const ETAPAS = 5;
+function paintTile(g, cave, x0, x1, lo, hi, etapa) {
   const i0 = Math.floor(x0 / SEG) - 2, i1 = Math.ceil(x1 / SEG) + 2;
   cave.ensure(Math.max(0, i1) + 4);
   const bank = (arr) => { g.beginPath(); for (let i = i0; i <= i1; i++) g.lineTo(i * SEG, A(arr, i)); };
-
-  // grama
-  g.fillStyle = alongX(g, x0, x1, 'rock');
-  g.fillRect(x0, lo - 2, x1 - x0, hi - lo + 4);
-  drawLand(g, cave, x0, x1, lo, hi);
-
-  // areia da beira (metade fica por baixo da água)
-  g.lineJoin = 'round'; g.lineCap = 'round';
-  for (const arr of [cave.top, cave.bot]) {
-    bank(arr);
-    g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 30; g.stroke();
-    g.strokeStyle = alongX(g, x0, x1, 'sand'); g.lineWidth = 22; g.stroke();
-  }
-
-  // água
-  g.save();
-  g.beginPath();
-  for (let i = i0; i <= i1; i++) g.lineTo(i * SEG, A(cave.top, i));
-  for (let i = i1; i >= i0; i--) g.lineTo(i * SEG, A(cave.bot, i));
-  g.closePath(); g.clip();
-  const liso = paletteAt(x0).t >= 1 && paletteAt(x1).k === paletteAt(x0).k, passo = liso ? x1 - x0 : 8;
-  for (let x = x0; x < x1; x += passo) {
-    const p = paletteAt(x), gr = g.createLinearGradient(0, 0, 0, 600);
-    gr.addColorStop(0, p.deep); gr.addColorStop(0.5, p.mid); gr.addColorStop(1, p.deep);
-    g.fillStyle = gr; g.fillRect(x, 0, x1 - x, 600);
-  }
-  // rasinho claro perto da margem
-  for (const arr of [cave.top, cave.bot]) {
-    bank(arr);
-    g.strokeStyle = alongX(g, x0, x1, 'sand', 0.28); g.lineWidth = 34; g.stroke();
-    g.strokeStyle = alongX(g, x0, x1, 'mid', 0.35); g.lineWidth = 58; g.stroke();
-  }
-  g.restore();
-
-  // espuma batendo na margem (tracinhos presos a cada segmento: casam entre um bloco e outro)
-  for (const arr of [cave.top, cave.bot]) {
-    bank(arr);
-    g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 6; g.stroke();
+  const recorte = () => {   // só dentro da água
+    g.save();
     g.beginPath();
-    for (let i = i0; i < i1; i++) {
-      const a = A(arr, i), d = A(arr, i + 1) - a;
-      for (const [q0, q1] of [[0.1, 0.4], [0.6, 0.9]]) { g.moveTo((i + q0) * SEG, a + d * q0); g.lineTo((i + q1) * SEG, a + d * q1); }
+    for (let i = i0; i <= i1; i++) g.lineTo(i * SEG, A(cave.top, i));
+    for (let i = i1; i >= i0; i--) g.lineTo(i * SEG, A(cave.bot, i));
+    g.closePath(); g.clip();
+  };
+  g.lineJoin = 'round'; g.lineCap = 'round';
+
+  if (etapa === 0) {
+    // grama
+    g.fillStyle = alongX(g, x0, x1, 'rock');
+    g.fillRect(x0, lo - 2, x1 - x0, hi - lo + 4);
+    drawLand(g, cave, x0, x1, lo, hi);
+  } else if (etapa === 1) {
+    // areia da beira (metade fica por baixo da água)
+    for (const arr of [cave.top, cave.bot]) {
+      bank(arr);
+      g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 30; g.stroke();
+      g.strokeStyle = alongX(g, x0, x1, 'sand'); g.lineWidth = 22; g.stroke();
     }
-    g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2.2; g.stroke();
+  } else if (etapa === 2) {
+    // água
+    recorte();
+    const liso = paletteAt(x0).t >= 1 && paletteAt(x1).k === paletteAt(x0).k, passo = liso ? x1 - x0 : 8;
+    for (let x = x0; x < x1; x += passo) {
+      const p = paletteAt(x), gr = g.createLinearGradient(0, 0, 0, 600);
+      gr.addColorStop(0, p.deep); gr.addColorStop(0.5, p.mid); gr.addColorStop(1, p.deep);
+      // na troca de fase são ~30 faixas: cada uma pinta só a sua largura (e 1 a mais, para emendar),
+      // em vez de ir até o fim do bloco e ser coberta pelas seguintes
+      g.fillStyle = gr; g.fillRect(x, 0, Math.min(passo + 1, x1 - x), 600);
+    }
+    g.restore();
+  } else if (etapa === 3) {
+    // rasinho claro perto da margem
+    recorte();
+    for (const arr of [cave.top, cave.bot]) {
+      bank(arr);
+      g.strokeStyle = alongX(g, x0, x1, 'sand', 0.28); g.lineWidth = 34; g.stroke();
+      g.strokeStyle = alongX(g, x0, x1, 'mid', 0.35); g.lineWidth = 58; g.stroke();
+    }
+    g.restore();
+  } else {
+    // espuma batendo na margem (tracinhos presos a cada segmento: casam entre um bloco e outro)
+    for (const arr of [cave.top, cave.bot]) {
+      bank(arr);
+      g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 6; g.stroke();
+      g.beginPath();
+      for (let i = i0; i < i1; i++) {
+        const a = A(arr, i), d = A(arr, i + 1) - a;
+        g.moveTo((i + 0.1) * SEG, a + d * 0.1); g.lineTo((i + 0.4) * SEG, a + d * 0.4);
+        g.moveTo((i + 0.6) * SEG, a + d * 0.6); g.lineTo((i + 0.9) * SEG, a + d * 0.9);
+      }
+      g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2.2; g.stroke();
+    }
   }
 }
 
@@ -139,7 +167,7 @@ function stamp(key, w, h, draw) {
 
 export function drawLagoon(ctx, cave, v, t) {
   const K = v.dpr * v.s;
-  if (K !== stampK) { stamps.clear(); obsCache.clear(); stampK = K; }
+  if (K !== stampK) { stamps.clear(); obsCache.clear(); obsLivres.length = 0; marolas.length = 0; stampK = K; }
   drawTiles(ctx, cave, v);
   v.world();
   drawFish(ctx, cave, v.camX, v.vw, t);
@@ -150,7 +178,7 @@ export function drawLagoon(ctx, cave, v, t) {
 }
 
 // cor viva da fase (flores): sem mistura, cada flor fica com a de uma das duas fases
-const glowAt = (x) => { const p = paletteAt(x); return phaseOf(p.t < 0.5 ? p.k - 1 : p.k).glow; };
+const glowAt = (x) => { const k = phaseIndex(x); return phaseOf(phaseT(x) < 0.5 ? k - 1 : k).glow; };
 
 // tufos de grama, flores e moitas nas margens
 function drawLand(ctx, cave, x0, x1, lo, hi) {
@@ -212,7 +240,7 @@ function drawRipples(ctx, cave, camX, vw, t) {
   const C = 64, drift = t * 0.35;
   const ox = camX + drift;
   const c0 = Math.floor(ox / C) - 1, c1 = Math.ceil((ox + vw) / C) + 1;
-  const niveis = [0, 1, 2, 3].map(() => new Path2D());
+  NIVEL_N[0] = NIVEL_N[1] = NIVEL_N[2] = NIVEL_N[3] = 0;
   for (let c = c0; c <= c1; c++) {
     for (let j = 0; j < 3; j++) {
       const r = h1(c * 31 + j * 977), r2 = h1(c * 17 + j * 331 + 5);
@@ -220,14 +248,28 @@ function drawRipples(ctx, cave, camX, vw, t) {
       if (x < camX - 8 || x > camX + vw + 8) continue;
       const px = Math.max(0, x), top = cave.topAt(px), bot = cave.botAt(px);
       const y = top + 12 + r2 * Math.max(0, bot - top - 24);
-      const tw = 0.5 + 0.5 * Math.sin(t / 30 + c + j * 2), p = niveis[Math.min(3, Math.floor(tw * 4))];
-      p.moveTo(x, y - 7); p.quadraticCurveTo(x - 3, y - 3.5, x, y); p.quadraticCurveTo(x + 3, y + 3.5, x, y + 7);
+      const tw = 0.5 + 0.5 * Math.sin(t / 30 + c + j * 2);
+      const nv = Math.min(3, Math.floor(tw * 4)), p = NIVEIS[nv], n = NIVEL_N[nv];
+      p[n] = x; p[n + 1] = y; NIVEL_N[nv] = n + 2;
     }
   }
   ctx.lineCap = 'round'; ctx.lineWidth = 1.8;
-  niveis.forEach((p, i) => { ctx.strokeStyle = `rgba(255,255,255,${0.12 + 0.22 * ((i + 0.5) / 4)})`; ctx.stroke(p); });
+  for (let i = 0; i < 4; i++) {
+    const p = NIVEIS[i], n = NIVEL_N[i];
+    if (!n) continue;
+    ctx.strokeStyle = NIVEL_COR[i]; ctx.beginPath();
+    for (let q = 0; q < n; q += 2) {
+      const x = p[q], y = p[q + 1];
+      ctx.moveTo(x, y - 7); ctx.quadraticCurveTo(x - 3, y - 3.5, x, y); ctx.quadraticCurveTo(x + 3, y + 3.5, x, y + 7);
+    }
+    ctx.stroke();
+  }
   ctx.lineCap = 'butt';
 }
+// listas reaproveitadas (x, y de cada marolinha, por nível de transparência) e as 4 cores prontas
+// (a lista nunca é esvaziada, só o contador volta a zero: esvaziar faria o motor jogar fora a memória dela)
+const NIVEIS = [[], [], [], []], NIVEL_N = [0, 0, 0, 0];
+const NIVEL_COR = [0, 1, 2, 3].map((i) => `rgba(255,255,255,${0.12 + 0.22 * ((i + 0.5) / 4)})`);
 
 // sombras de peixinhos
 function drawFish(ctx, cave, camX, vw, t) {
@@ -266,7 +308,7 @@ function drawPads(ctx, cave, camX, vw, t) {
     const bob = Math.sin(t / 50 + c) * 0.8;
     let flor = '';
     if (h1(c * 29 + 5) < 0.3) { const gl = glowAt(x); flor = gl === '#ffd84d' || gl === '#ffd34d' ? '#ff8fc7' : gl; }
-    const im = stamp('pad' + flor, 32, 32, (g) => paintPad(g, 13, flor));
+    const im = stamps.get(flor) || stamp(flor, 32, 32, (g) => paintPad(g, 13, flor));   // chave = cor da flor ('' sem flor)
     ctx.save(); ctx.translate(x, y + bob); ctx.rotate(rot);
     ctx.drawImage(im, -16 * k, -16 * k, 32 * k, 32 * k);
     ctx.restore();
@@ -294,12 +336,13 @@ function drawReeds(ctx, cave, camX, vw, t) {
     const up = h1(i * 11 + 6) < 0.5, m = Math.floor(h1(i * 3 + 5) * 4);
     const x = i * SEG + h1(i) * SEG, bank = up ? cave.topAt(x) : cave.botAt(x);
     const dir = up ? -1 : 1;                 // para dentro da terra
-    const im = stamp('taboa' + m, 28, 64, (g) => paintReed(g, m));
+    const im = stamps.get(TABOA[m]) || stamp(TABOA[m], 28, 64, (g) => paintReed(g, m));
     ctx.save(); ctx.translate(x, bank + dir * 4); ctx.scale(1, dir); ctx.rotate(-Math.sin(t / 35 + i) * 0.1);
     ctx.drawImage(im, -14, -32, 28, 64);
     ctx.restore();
   }
 }
+const TABOA = ['taboa0', 'taboa1', 'taboa2', 'taboa3'];
 function paintReed(g, m) {
   g.lineCap = 'round';
   for (let q = -1; q <= 1; q++) {
@@ -313,17 +356,20 @@ function paintReed(g, m) {
 }
 
 // obstáculos: trapiches de madeira e troncos caídos
-const obsCache = new Map();
+const obsCache = new Map(), obsLivres = [];
 export function drawLagoonObstacle(ctx, o, lo, hi, t) {
   // espuma em volta da ponta
   const fo = 0.5 + 0.5 * Math.sin(t / 12 + o.x);
-  ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.2 * fo})`;
+  ctx.fillStyle = '#fff'; ctx.globalAlpha = 0.35 + 0.2 * fo;
   ctx.beginPath(); ctx.ellipse(o.x + o.w / 2, o.tip, o.w / 2 + 6 + fo * 2, 8 + fo * 2, 0, 0, 7); ctx.fill();
+  ctx.globalAlpha = 1;
   const y0 = (o.top ? lo : o.tip) - 5, w = o.w + 10, h = (o.top ? o.tip - lo : hi - o.tip) + 10;
   let c = obsCache.get(o);
   if (!c || c.lo !== lo) {
-    if (obsCache.size > 12) obsCache.delete(obsCache.keys().next().value);
-    c = document.createElement('canvas'); c.lo = lo; c.width = Math.ceil(w * stampK); c.height = Math.ceil(h * stampK);
+    // quem sai da lista cede a tela para o próximo (criar uma tela nova a cada obstáculo dava trabalho ao coletor de lixo)
+    if (obsCache.size > 12) { const k = obsCache.keys().next().value; obsLivres.push(obsCache.get(k)); obsCache.delete(k); }
+    if (c) obsCache.delete(o);
+    c = c || obsLivres.pop() || document.createElement('canvas'); c.lo = lo; c.width = Math.ceil(w * stampK); c.height = Math.ceil(h * stampK);   // mudar o tamanho já limpa a tela
     const g = c.getContext('2d'); g.setTransform(stampK, 0, 0, stampK, (5 - o.x) * stampK, -y0 * stampK);
     paintObstacle(g, o, lo, hi); obsCache.set(o, c);
   }
@@ -375,19 +421,20 @@ function paintObstacle(ctx, o, lo, hi) {
 
 // marolas que a capi e os filhotes deixam ao nadar
 let wakes = [];
+const marolas = [];   // carimbo de cada tamanho de marola (índice = tamanho); esvaziada quando a escala muda
 export function addWake(x, y, t, s = 1) { wakes.push({ x, y, t, s }); if (wakes.length > 140) wakes.shift(); }
 export function clearWakes() { wakes = []; }
 export function drawWakes(ctx, t) {
   const L = 55;
   let n = 0;
-  for (const w of wakes) if (t - w.t < L && t >= w.t) wakes[n++] = w;
-  wakes.length = n;
-  for (const w of wakes) {
-    const k = (t - w.t) / L;
+  for (let i = 0; i < wakes.length; i++) { const w = wakes[i]; if (t - w.t < L && t >= w.t) wakes[n++] = w; }
+  if (wakes.length !== n) wakes.length = n;
+  for (let i = 0; i < n; i++) {
+    const w = wakes[i], k = (t - w.t) / L;
     const ry = (4 + k * 22) * w.s;
     // um carimbo por faixa de tamanho, para o traço não engrossar nem sumir
     const m = Math.max(2, Math.ceil(ry / 3) * 3), q = ry / m;
-    const im = stamp('marola' + m, m * 1.1 + 4, m * 2 + 4, (g) => { g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.beginPath(); g.ellipse(0, 0, m * 0.55, m, 0, 0, 7); g.stroke(); });
+    const im = marolas[m] || (marolas[m] = stamp('marola' + m, m * 1.1 + 4, m * 2 + 4, (g) => { g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.beginPath(); g.ellipse(0, 0, m * 0.55, m, 0, 0, 7); g.stroke(); }));
     const W = (m * 1.1 + 4) * q, Hh = (m * 2 + 4) * q;
     ctx.globalAlpha = 0.45 * (1 - k) * w.s;
     ctx.drawImage(im, w.x - k * 10 - W / 2, w.y - Hh / 2, W, Hh);

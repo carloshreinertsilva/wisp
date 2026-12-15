@@ -36,8 +36,18 @@ async function loadRewarded() {
   try { await AdMob.prepareRewardVideoAd({ adId: ids.rewarded, isTesting: testing }); rewardedLoaded = true; falhas.premiado = 0; log('reward pronto'); }
   catch (e) { rewardedLoaded = false; log('reward não carregou', e?.message); if (!falhas.premiado) track('ad_load_fail', { tipo: 'premiado', motivo: e?.message }); tentarDepois('premiado', loadRewarded); }
 }
+// O anúncio de tela cheia só é mostrado entre partidas e nunca duas vezes seguidas, então não há pressa
+// para buscar o próximo. Buscar um anúncio monta uma página escondida e baixa vídeo/imagens: se isso
+// acontece durante a partida, disputa o processador com o jogo e ele engasga. Por isso a busca espera
+// a partida acabar (o vídeo de reviver continua sendo buscado na hora: ele pode ser pedido a qualquer batida).
+let emPartida = false, telaPendente = false;
+export function partida(on) {
+  emPartida = on;
+  if (!on && telaPendente) { telaPendente = false; loadInterstitial(); }
+}
 async function loadInterstitial() {
   if (!ready || !ids?.interstitial) return;
+  if (emPartida) { telaPendente = true; return; }
   try { await AdMob.prepareInterstitial({ adId: ids.interstitial, isTesting: testing }); interstitialLoaded = true; falhas.tela = 0; }
   catch (e) { interstitialLoaded = false; log('intersticial não carregou', e?.message); if (!falhas.tela) track('ad_load_fail', { tipo: 'tela_cheia', motivo: e?.message }); tentarDepois('tela', loadInterstitial); }
 }
@@ -144,7 +154,13 @@ export function showInterstitial(fakeAd) {
   return new Promise((resolve) => {
     let done = false;
     const offs = [], fechou = medirAnuncio('tela_cheia', 'entre_partidas', 'interstitialAdShowed');
-    const finish = () => { if (done) return; done = true; offs.forEach((o) => o()); fechou(); resolve(); loadInterstitial(); };
+    // o próximo só é buscado na próxima batida (ou daqui a 20 s, se a pessoa ficou no menu): quem fecha o
+    // anúncio costuma começar outra partida logo em seguida
+    const finish = () => {
+      if (done) return; done = true; offs.forEach((o) => o()); fechou(); resolve();
+      telaPendente = true;
+      setTimeout(() => { if (telaPendente && !emPartida) { telaPendente = false; loadInterstitial(); } }, 20000);
+    };
     offs.push(once('interstitialAdDismissed', finish));
     offs.push(once('interstitialAdFailedToShow', finish));
     offs.push(watchdog('interstitialAdShowed', finish));
