@@ -161,6 +161,7 @@
   button.double { background:linear-gradient(180deg, #fff0b0, #ffd34d 50%, #e0a91c); color:#3a2400; width:100%; }
   button.revive { background:linear-gradient(180deg, #b6ffdc, #5cf0a8 50%, #2fc884); color:#06331f; width:100%; }
   button.link { background:transparent; border:0; color:var(--muted); font-size:16px; padding:8px; box-shadow:none; text-decoration:none; }
+  .bottom .link { pointer-events:auto; }   /* a tela do menu deixa o toque passar para o jogo; os links precisam dele */
   button.link:active { transform:none; color:var(--fg); box-shadow:none; }
   .skins { display:flex; gap:14px; justify-content:center; margin:20px 0 10px; flex-wrap:wrap; }
   .skin { width:54px; height:54px; border-radius:50%; position:relative; cursor:pointer; border:4px solid var(--ink); flex:0 0 auto; padding:0;
