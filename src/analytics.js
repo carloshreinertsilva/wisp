@@ -89,7 +89,7 @@ export function initAnalytics(userProps = {}) {
 // Evento do jogo. Nomes em snake_case (limite do Firebase: 40 caracteres; até 25 parâmetros).
 export function track(name, p) {
   const c = clean(p);
-  if (params.has('debug')) (window.__eventos ||= []).push([name, c]);   // testes automáticos
+  if (params.has('debug')) (window.__eventos = window.__eventos || []).push([name, c]);   // testes automáticos
   if (off) return;
   if (!ready) { if (queue.length < 50) queue.push([name, c]); return; }
   send(name, c);

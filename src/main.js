@@ -1,3 +1,4 @@
+import './compat.js';
 import { CONFIG } from '../config.js';
 import {
   Cave, Runner, Ghost, makeBot, meters, genVersion, H, SEG, R, START_X, FPS, hashStr, Items, ITEM_XP, ITEM_R,
@@ -1431,7 +1432,7 @@ function collectItems() {
 
 // rastro dos fantasmas dos líderes (últimas posições)
 function leaderHist(g) {
-  const h = (g.hist ||= []), p = h.length >= TRAIL_N ? h.shift() : {};
+  const h = (g.hist = g.hist || []), p = h.length >= TRAIL_N ? h.shift() : {};
   p.x = g.r.x; p.y = g.r.y; h.push(p);
 }
 
