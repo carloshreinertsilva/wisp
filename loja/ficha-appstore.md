@@ -4,7 +4,7 @@
 - **URL de suporte e de marketing:** https://wispgame.vercel.app
 - **Política de privacidade:** https://wispgame.vercel.app/privacidade.html
 - **Copyright:** 2026 CHS Consultoria Ltda
-- **Compra:** `remover_anuncios`, não consumível, R$ 29,90
+- **Compra:** `wisp_remover_anuncios` (o código é único na conta da Apple; na Play é `remover_anuncios`), não consumível, R$ 29,90
 - **Capturas (deitadas):** iPhone 6,9" 2868x1320 em `loja/appstore/`, iPhone 6,3" 2622x1206 em `iphone-6.3/`, iPad 13" 2732x2048 em `ipad/`; inglês em `en/`, espanhol em `es/`. Geradas com `APPSTORE=1 node scripts/loja-imagens.mjs` (e `IPAD=1`)
 
 ## pt-BR

@@ -2,7 +2,8 @@
 // Tira só o anúncio de tela cheia entre partidas. Os vídeos opcionais (reviver, moedas) continuam,
 // porque é a pessoa que escolhe assistir. A loja é quem diz se a compra vale: a cada abertura o jogo
 // pergunta de novo, o que também devolve a compra a quem troca de celular ou reinstala.
-export const PRODUTO = 'remover_anuncios';
+// Na Apple o código é único na conta inteira, e 'remover_anuncios' já pertence a outro app nosso.
+export const PRODUTO = globalThis.Capacitor?.getPlatform?.() === 'ios' ? 'wisp_remover_anuncios' : 'remover_anuncios';
 const CHAVE = 'fdd:semads';
 
 // Comprada de verdade? Pendente (boleto, Pix esperando) ainda não vale; devolvida deixa de valer.
