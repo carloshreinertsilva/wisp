@@ -17,6 +17,8 @@ const PROG = [[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]];
 const KEYS = [0, 3, -2, 5, 2, -4];          // tom de cada fase (repete)
 const ROOT = 57;                             // lá
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
+const BAIXO = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0];   // passos em que o baixo toca
+const ARPEJO = [0, 1, 2, 1];
 
 function setup() {
   const o = audioOut(); if (!o) return false;
@@ -81,15 +83,16 @@ function play(n, t, sixteenth) {
   if (s === 0 || s === 8 || (I > 0.55 && (s === 4 || s === 12))) kick(t, 0.16);
   if (I > 0.12 && s % 4 === 2) hat(t, 0.025);
   if (I > 0.7 && s % 2 === 1) hat(t, 0.012);
-  if ([0, 3, 6, 8, 11, 14].includes(s)) note(t, root - 24 + (s === 11 ? ch[2] : ch[0]), sixteenth * 1.8, { type: 'triangle', vol: 0.07, attack: 0.005 });
+  if (BAIXO[s]) note(t, root - 24 + (s === 11 ? ch[2] : ch[0]), sixteenth * 1.8, { type: 'triangle', vol: 0.07, attack: 0.005 });
   if (I > 0.3 && (I > 0.6 || s % 2 === 0)) {
-    const seq = [0, 1, 2, 1], c = ch[seq[s % 4]] + (s >= 8 ? 12 : 0);
+    const c = ch[ARPEJO[s % 4]] + (s >= 8 ? 12 : 0);
     note(t, root + c, sixteenth * 0.9, { type: 'square', vol: 0.014, attack: 0.004, cutoff: 1500 + 1500 * I, echoed: s % 8 === 0 });
   }
 }
 
 function tick() {
   if (!ac || mode === 'off') return;
+  if (document.hidden) { stop(); return; }   // app em segundo plano: o jogo não desenha, então ninguém mais avisaria a música
   const bpm = (mode === 'menu' ? 74 : 100 + 22 * want.intensity) * (want.slow ? 0.55 : 1);
   const sixteenth = 60 / bpm / 4;
   if (nextT < ac.currentTime) nextT = ac.currentTime + 0.05;

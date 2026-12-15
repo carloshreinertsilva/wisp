@@ -10,16 +10,19 @@ function ctx() {
     ac = new AC();
     master = ac.createGain(); master.gain.value = 0.9; master.connect(ac.destination);
   }
-  if (ac.state === 'suspended') ac.resume();
+  // 'interrupted' é o iPhone depois de um anúncio com som ou de uma ligação: também precisa retomar
+  if (ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {});
   return ac;
 }
 // o navegador só libera o som depois de um toque
-export function unlock() { if (!muted) ctx(); }
+export function unlock() { if (!muted && ctx() && !chiados.size) { chiado(ac, 0.3); chiado(ac, 0.45); } }   // já deixa os chiados prontos
 export const isMuted = () => muted;
 // para a música (src/music.js): o mesmo contexto de áudio e a saída geral
 export function audioOut() { return !muted && ctx() ? { ac, master } : null; }
 export function setMuted(m) { muted = m; localStorage.setItem('fdd:mute', m ? '1' : '0'); if (!m) ctx(); for (const f of muteListeners) f(m); }
 export const muteListeners = [];
+// app em segundo plano: o som para de verdade (não fica gastando bateria nem soltando notas soltas); ao voltar, o primeiro som retoma
+document.addEventListener('visibilitychange', () => { if (document.hidden && ac && ac.state === 'running') ac.suspend().catch(() => {}); });
 
 function tone(f0, f1, dur, { type = 'sine', vol = 0.15, at = 0, attack = 0.005 } = {}) {
   const a = ac, t = a.currentTime + at;
@@ -30,12 +33,21 @@ function tone(f0, f1, dur, { type = 'sine', vol = 0.15, at = 0, attack = 0.005 }
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
 }
+// o chiado de cada duração é gerado uma vez só (eram milhares de sorteios na hora do som, no meio da partida)
+const chiados = new Map();
+function chiado(a, dur) {
+  let buf = chiados.get(dur);
+  if (!buf || buf.sampleRate !== a.sampleRate) {
+    buf = a.createBuffer(1, Math.ceil(a.sampleRate * dur), a.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
+    chiados.set(dur, buf);
+  }
+  return buf;
+}
 function noise(dur, { vol = 0.3, freq = 900, at = 0 } = {}) {
   const a = ac, t = a.currentTime + at;
-  const buf = a.createBuffer(1, Math.ceil(a.sampleRate * dur), a.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
-  const s = a.createBufferSource(); s.buffer = buf;
+  const s = a.createBufferSource(); s.buffer = chiado(a, dur);
   const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(80, t + dur);
   const g = a.createGain(); g.gain.value = vol;
   s.connect(f); f.connect(g); g.connect(master); s.start(t);

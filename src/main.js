@@ -317,6 +317,7 @@ function newRun() {
   // todos são simulados (contagem e estatística), mas só uma amostra é desenhada: as suas sempre aparecem
   ghosts = list.map((rec, i) => { const g = new Ghost(cave, rec, powers); g.own = !!rec.own; g.show = g.own || i < DRAW_GHOSTS; return g; });
   particles = []; deathMarks = []; shake = 0; trail = []; resetFx();
+  aquecerSprites(ghosts);
 }
 
 // ---------- vitrine do menu: os fantasmas de hoje voando no fundo ----------
@@ -816,6 +817,7 @@ async function maybeInterstitial(rewardedThisRun) {
 function launch() {
   if (state !== 'armed') return;
   state = 'playing';
+  ads.partida(true);
   introRuns++; localStorage.setItem('fdd:intro', String(introRuns));
   // marcos do jogador novo: cada um acontece uma vez na vida (o Google Ads pode otimizar por eles)
   if (introRuns === 1) track('primeira_partida', { seconds: Math.round(performance.now() / 1000) });
@@ -823,6 +825,7 @@ function launch() {
 
 function onDeath() {
   state = 'dead';
+  ads.partida(false);
   run.crashed = true;
   shake = 16; flash = 0.55;
   const col = skinColor(skin, frameT);
@@ -880,7 +883,13 @@ async function refreshCurve() {
   try { const c = await net.fetchCurve(DAY, GEN_VERSION, PID); curve = { ...c, who: 'jogadores' }; }
   catch (e) { console.warn('Falha ao buscar a curva do dia', e); }
 }
+let curvaLocal = null, curvaDe = null, curvaN = -1;
 function localCurve() {
+  // chamada a cada metro quando o servidor não respondeu: guarda a conta (era filtrar e ordenar 300 marcas toda vez)
+  if (curvaDe !== pool || curvaN !== pool.length) { curvaDe = pool; curvaN = pool.length; curvaLocal = contaCurvaLocal(); }
+  return curvaLocal;
+}
+function contaCurvaLocal() {
   const real = pool.filter((r) => !r.bot);
   const ref = real.length >= 20 || net.online() ? real : pool;
   if (!ref.length) return null;
@@ -1262,6 +1271,7 @@ async function revive() {
   run.crashed = false;
   show(null);
   state = 'countdown'; countdownT = 90;
+  ads.partida(true);
 }
 
 // moedas do fim de partida, com a oferta de dobrar assistindo a um vídeo
@@ -1347,15 +1357,16 @@ function tick() {
   }
   // posições do quadro anterior (para suavizar o desenho na câmera lenta)
   player.px = player.x; player.py = player.y;
-  for (const g of ghosts) { g.r.px = g.r.x; g.r.py = g.r.y; }
+  for (let i = 0; i < ghosts.length; i++) { const r = ghosts[i].r; r.px = r.x; r.py = r.y; }
   const hit = player.step();
   if (run.slow > 0) run.slow--;
   if (run.mag > 0) run.mag--;
   if (player.ev) gotPower(player.ev);
-  trail.push({ x: player.x, y: player.y }); if (trail.length > TRAIL_N) trail.shift();
+  { const p = trail.length >= TRAIL_N ? trail.shift() : {}; p.x = player.x; p.y = player.y; trail.push(p); }
   if (player.f % 3 === 0) spark(player.x - R, player.y + (Math.random() - 0.5) * R, ghostColor(skin, frameT, 10));
   collectItems();
-  for (const g of ghosts) {
+  for (let i = 0; i < ghosts.length; i++) {
+    const g = ghosts[i];
     if (player.f <= GHOST_LAG) break;
     if (g.rec.nick) leaderHist(g);
     if (g.step()) {
@@ -1420,8 +1431,8 @@ function collectItems() {
 
 // rastro dos fantasmas dos líderes (últimas posições)
 function leaderHist(g) {
-  (g.hist ||= []).push({ x: g.r.x, y: g.r.y });
-  if (g.hist.length > TRAIL_N) g.hist.shift();
+  const h = (g.hist ||= []), p = h.length >= TRAIL_N ? h.shift() : {};
+  p.x = g.r.x; p.y = g.r.y; h.push(p);
 }
 
 // ---------- poderes ----------
@@ -1534,7 +1545,10 @@ function resize() {
   // no app Android a resolução fica em 1,5x: quase não se nota e alivia bastante a placa de vídeo
   dpr = Math.min(window.devicePixelRatio || 1, ads.native && window.Capacitor.getPlatform() === 'android' ? 1.5 : 2);
   cw = window.innerWidth; ch = window.innerHeight;
-  canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
+  // só quando muda de verdade: atribuir o mesmo tamanho também apaga e recria a tela
+  const w = Math.round(cw * dpr), h = Math.round(ch * dpr);
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
 }
 window.addEventListener('resize', resize); resize();
 
@@ -1554,6 +1568,9 @@ function view() {
 // câmera do quadro atual: mundo -> tela (usada para textos e etiquetas que ficam sempre de pé)
 const cam = { s: 1, camX: 0, camY: H / 2, offY: 0, sx: 0, sy: 0 };
 let camYv = H / 2;   // posição lateral suavizada da câmera no modo em pé
+// (as duas de baixo dão o mesmo que toScreen, sem criar uma lista a cada chamada)
+const telaX = (x, y) => (VERT ? cw / 2 - (y - cam.camY) * cam.s + cam.sx : (x - cam.camX) * cam.s + cam.sx);
+const telaY = (x, y) => (VERT ? ch - (x - cam.camX) * cam.s + cam.sy : y * cam.s + cam.offY + cam.sy);
 function toScreen(x, y) {
   if (VERT) return [cw / 2 - (y - cam.camY) * cam.s + cam.sx, ch - (x - cam.camX) * cam.s + cam.sy];
   return [(x - cam.camX) * cam.s + cam.sx, y * cam.s + cam.offY + cam.sy];
@@ -1561,6 +1578,13 @@ function toScreen(x, y) {
 
 const DISPLAY = '"Lilita One", ui-rounded, system-ui, sans-serif';
 const BODY = 'Fredoka, ui-rounded, system-ui, sans-serif';
+// objetos reaproveitados a cada quadro (criar e largar dezenas deles por quadro acordava o coletor de lixo no meio da partida)
+const vistaLagoa = {}, marcas = [], nomesUsados = [];
+let nNomes = 0;
+// "350 m": o texto de cada número é montado uma vez
+const textosM = [];
+const textoM = (m) => textosM[m] || (textosM[m] = `${m} m`);
+const F_MARCA = `16px ${DISPLAY}`, F_POP = `20px ${DISPLAY}`, F_NOME = `600 12px ${BODY}`, F_SUB = `600 15px ${BODY}`, F_CONTA = `17px ${DISPLAY}`;
 
 function render() {
   const { s, vw, offY } = view();
@@ -1584,7 +1608,7 @@ function render() {
     const want = half >= H / 2 ? H / 2 : Math.max(half - 30, Math.min(H - half + 30, showcase ? attract.camY : player.y));
     camYv += (want - camYv) * (state === 'ready' || state === 'armed' ? 1 : 1 - 0.92 ** dF);
     topY = camYv - half - 40; botY = camYv + half + 40;
-    Object.assign(cam, { s, camX, camY: camYv, offY: 0, sx, sy });
+    cam.s = s; cam.camX = camX; cam.camY = camYv; cam.offY = 0; cam.sx = sx; cam.sy = sy;
     if (!CAPI) { ctx.fillStyle = paletteAt(camX + vw / 2).rock; ctx.fillRect(0, 0, cw, ch); }
     // o avanço (x) sobe pela tela; segurar (y menor) vai para a direita
     world = () => ctx.setTransform(0, -dpr * s, -dpr * s, 0, dpr * (cw / 2 + camYv * s + sx), dpr * (ch + camX * s + sy));
@@ -1592,7 +1616,7 @@ function render() {
     // no menu o enxame passa rente à esquerda, longe da logo e do botão
     const lead = showcase ? vw * 0.1 : Math.min(vw * 0.3, 90 + vw * 0.08);
     camX = focusX - lead;
-    Object.assign(cam, { s, camX, camY: H / 2, offY, sx, sy });
+    cam.s = s; cam.camX = camX; cam.camY = H / 2; cam.offY = offY; cam.sx = sx; cam.sy = sy;
     if (!CAPI) { ctx.fillStyle = paletteAt(camX + vw / 2).rock; ctx.fillRect(0, 0, cw, ch); }
     world = () => ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (sx - camX * s), dpr * (offY + sy));
     topY = -offY / s - 20; botY = H + offY / s + 20;
@@ -1603,7 +1627,10 @@ function render() {
   const half = cw / 2 / s;
   const lo = !VERT ? topY : half >= H / 2 ? H / 2 - half - 24 : -54, hi = !VERT ? botY : half >= H / 2 ? H / 2 + half + 24 : H + 54;
   if (CAPI) {
-    drawLagoon(ctx, cave, { s, camX, camY: camYv, offY, sx, sy, dpr, cw, ch, vw, vert: VERT, lo, hi, topY, botY, world }, frameT);
+    const v = vistaLagoa;
+    v.s = s; v.camX = camX; v.camY = camYv; v.offY = offY; v.sx = sx; v.sy = sy; v.dpr = dpr; v.cw = cw; v.ch = ch; v.vw = vw;
+    v.vert = VERT; v.lo = lo; v.hi = hi; v.topY = topY; v.botY = botY; v.world = world;
+    drawLagoon(ctx, cave, v, frameT);
     if (frameT !== wakeT) {
       wakeT = frameT;
       if (state === 'playing' && frameT % 5 === 0) addWake(player.x, player.y, frameT);
@@ -1614,13 +1641,13 @@ function render() {
   } else drawCave(ctx, cave, camX, vw, topY, botY, frameT);
 
   // marcas de distância (o número é escrito depois, de pé, em coordenadas de tela)
-  const labels = [];
+  const labels = marcas; let nMarcas = 0;
   const m0 = Math.max(100, Math.ceil(meters(camX) / 100) * 100);
   for (let m = m0; START_X + m * 20 < camX + vw; m += 100) {
     const x = START_X + m * 20;
     ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.lineWidth = 2; ctx.setLineDash([2, 10]); ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(x, cave.topAt(x)); ctx.lineTo(x, cave.botAt(x)); ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'butt';
-    labels.push({ m, x });
+    labels[nMarcas++] = m;
   }
 
   // obstáculos
@@ -1631,7 +1658,8 @@ function render() {
 
   // cemitério: onde fantasmas morreram nesta partida
   ctx.strokeStyle = 'rgba(255,140,140,.4)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-  for (const d of marks) {
+  for (let i = 0; i < marks.length; i++) {
+    const d = marks[i];
     if (d.x < camX - 20 || d.x > camX + vw + 20) continue;
     ctx.beginPath(); ctx.moveTo(d.x - 4, d.y - 4); ctx.lineTo(d.x + 4, d.y + 4); ctx.moveTo(d.x + 4, d.y - 4); ctx.lineTo(d.x - 4, d.y + 4); ctx.stroke();
   }
@@ -1659,7 +1687,8 @@ function render() {
 
   // fantasmas vivos: menores, sem contorno e translúcidos, para o jogador se destacar
   if (gFade > 0) {
-    for (const g of gl) {
+    for (let i = 0; i < gl.length; i++) {
+      const g = gl[i];
       if (g.dead || g.gone || (!showcase && !g.show)) continue;
       if (g.r.x < camX - 40 || g.r.x > camX + vw + 40) continue;
       if (g.rec.nick) {
@@ -1668,7 +1697,7 @@ function render() {
         if (g.hist) drawTrail(ctx, g.hist, g.rec.trail || 'luz', ghostColor(g.rec.skin, frameT), frameT, 0.82);
         ctx.globalAlpha = (showcase ? 0.8 : 0.55) * gFade;
       } else ctx.globalAlpha = (showcase ? 0.55 : g.own ? 0.42 : 0.22) * gFade;
-      drawWispFast(g.r.x, g.r.y, ghostColor(g.rec.skin, frameT), g.r.vy, CAPI ? 0.62 : 0.82, g.r.f);
+      drawWispFast(g.r.x, g.r.y, ghostColor(g.rec.skin, frameT), g.r.vy, GHOST_K, g.r.f);
       if (g.own) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(g.r.x, g.r.y, R + 2, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
     }
     ctx.globalAlpha = 1;
@@ -1696,13 +1725,14 @@ function render() {
   }
 
   // partículas
-  for (const p of particles) {
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
     const a = Math.max(0, Math.min(1, p.life / 40)) * p.alpha;
     if (a <= 0) continue;
     ctx.globalAlpha = a; ctx.fillStyle = p.color;
     if (p.kind === 'soul') {
       const sw = Math.sin(p.life / 8) * 3;
-      drawWispFast(p.x + (VERT ? 0 : sw), p.y + (VERT ? sw : 0), p.color, 0, 0.6, p.life);
+      drawWispFast(p.x + (VERT ? 0 : sw), p.y + (VERT ? sw : 0), p.color, 0, SOUL_K, p.life);
     } else if (p.kind === 'ring') {
       ctx.strokeStyle = p.color; ctx.lineWidth = 3 * (p.life / p.max);
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.stroke();
@@ -1720,41 +1750,46 @@ function render() {
   // ---------- tela ----------
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   // números das marcas de distância, sempre de pé
-  ctx.font = `16px ${DISPLAY}`; ctx.fillStyle = 'rgba(255,255,255,.4)';
+  ctx.font = F_MARCA; ctx.fillStyle = 'rgba(255,255,255,.4)';
   ctx.textAlign = VERT ? 'left' : 'center';
-  for (const L of labels) {
-    const [lx, ly] = toScreen(L.x, cave.botAt(L.x) - 12);
-    ctx.fillText(`${L.m} m`, lx, VERT ? ly - 6 : ly);
+  for (let i = 0; i < nMarcas; i++) {
+    const m = labels[i], x = START_X + m * 20, yy = cave.botAt(x) - 12;
+    ctx.fillText(textoM(m), telaX(x, yy), VERT ? telaY(x, yy) - 6 : telaY(x, yy));
   }
-  for (const p of pops) p.t += dF;
-  pops = pops.filter((p) => p.t < 50);
-  for (const p of pops) {
-    const [px, py] = toScreen(p.x, p.y);
+  for (let i = 0; i < pops.length; i++) pops[i].t += dF;
+  enxuga(pops, popVivo);
+  for (let i = 0; i < pops.length; i++) {
+    const p = pops[i], px = telaX(p.x, p.y), py = telaY(p.x, p.y);
     ctx.globalAlpha = Math.min(1, (50 - p.t) / 15);
-    ctx.font = `20px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    ctx.font = F_POP; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
     ctx.strokeStyle = '#1a1230'; ctx.lineWidth = 4; ctx.strokeText(p.text, px, py - 18 - p.t * 0.8);
     ctx.fillStyle = p.color; ctx.fillText(p.text, px, py - 18 - p.t * 0.8);
   }
   ctx.globalAlpha = 1;
   // nomes dos líderes da temporada sobre os fantasmas deles
+  // (a lista dos que têm nome, do 1º para baixo, é refeita de vez em quando, não a cada quadro)
   if (gFade > 0) {
-    ctx.font = `600 12px ${BODY}`; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
-    // do 1º para baixo; um nome que encostaria em outro sobe uma linha ou fica de fora
-    const used = [];
-    const vis = gl.filter((g) => g.rec.nick && !g.dead && !g.gone && g.r.x > camX - 40 && g.r.x < camX + vw + 40)
-      .sort((a, b) => a.rec.seasonPos - b.rec.seasonPos);
-    for (const g of vis) {
-      const [lx, ly] = toScreen(g.r.x, g.r.y);
-      const sp = g.rec.seasonPos, mark = sp <= 3 ? SEASON_MARK[sp] : `${sp}º`, bd = badgeOf(g.rec.badge);
-      const txt = `${mark} ${bd ? bd + ' ' : ''}${g.rec.nick}`, w = ctx.measureText(txt).width + 6;
-      let y = ly - 20 * cam.s - 6;
-      const hit = (yy) => used.some((u) => Math.abs(u.x - lx) < (u.w + w) / 2 && Math.abs(u.y - yy) < 15);
-      if (hit(y)) { if (!hit(y - 15)) y -= 15; else if (!hit(y - 30)) y -= 30; else continue; }
-      used.push({ x: lx, y, w });
-      ctx.globalAlpha = 0.9 * gFade;
-      ctx.strokeStyle = 'rgba(20,12,38,.85)'; ctx.lineWidth = 3.5; ctx.strokeText(txt, lx, y);
-      ctx.fillStyle = g.rec.nameColor ? nameColorOf(g.rec.nameColor) : '#fff'; ctx.fillText(txt, lx, y);
+    if (!gl.comNome || frameT - gl.comNomeT > 30 || frameT < gl.comNomeT) {
+      gl.comNome = gl.filter((g) => g.rec.nick).sort((a, b) => a.rec.seasonPos - b.rec.seasonPos); gl.comNomeT = frameT;
     }
+    // um nome que encostaria em outro sobe uma linha ou fica de fora
+    const used = nomesUsados; nNomes = 0;   // x, y, w de cada nome já posto
+    for (let i = 0; i < gl.comNome.length; i++) {
+      const g = gl.comNome[i];
+      if (g.dead || g.gone || !(g.r.x > camX - 40 && g.r.x < camX + vw + 40)) continue;
+      const lx = telaX(g.r.x, g.r.y), ly = telaY(g.r.x, g.r.y);
+      const e = etiqueta(g);
+      if (!e) continue;
+      const w = e.w;
+      let y = ly - 20 * cam.s - 6;
+      if (!livre(lx, y, w)) { if (livre(lx, y - 15, w)) y -= 15; else if (livre(lx, y - 30, w)) y -= 30; else continue; }
+      used[nNomes] = lx; used[nNomes + 1] = y; used[nNomes + 2] = w; nNomes += 3;
+      ctx.globalAlpha = 0.9 * gFade;
+      // em pixels inteiros da tela, para a imagem não borrar
+      ctx.setTransform(1, 0, 0, 1, Math.round(lx * dpr - e.c.width / 2), Math.round((y - ETIQ_BASE) * dpr));
+      ctx.drawImage(e.c, 0, 0);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
   }
   if (!showcase && !run.crashed) drawYou(s);
@@ -1764,19 +1799,7 @@ function render() {
 
   const top = Math.max(14, offY * 0.5 - 34);
   if (state === 'playing' || state === 'countdown' || state === 'dead') {
-    const alive = ghosts.filter((g) => !g.dead && !g.gone).length;
-    ctx.textAlign = 'center';
-    hudText(`${meters(player.x)} m`, cw / 2, top + 44, 46);
-    let sub;
-    const gh = live && live.who === 'fantasmas';
-    if (live && live.few) sub = t(gh ? 'Passou {b} de {n} fantasmas' : 'Passou {b} de {n} jogadores', { b: live.below, n: live.others });
-    else if (live) sub = t(gh ? 'À frente de {p}% dos fantasmas' : 'À frente de {p}% dos jogadores', { p: live.pct });
-    else sub = t('{n} fantasmas no ar', { n: alive });
-    ctx.font = `600 15px ${BODY}`; ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(20,12,38,.85)'; ctx.lineWidth = 4; ctx.strokeText(sub, cw / 2, top + 69);
-    ctx.fillStyle = live && !live.few ? '#b8ffdc' : 'rgba(255,255,255,.85)';
-    ctx.fillText(sub, cw / 2, top + 69);
-    hudCounts(cw / 2, top + 94);
+    drawHud(top);
     hudPower(cw / 2, top + 118);
   }
   drawBanners(top);
@@ -1794,25 +1817,80 @@ function render() {
   }
 }
 
+// placar do alto: metros, posição, XP e moedas
+const hudSub = { live: undefined, vivos: -2, txt: '' }, hudXp = { n: -1, txt: '' }, hudMoedas = { n: -1, txt: '' };
+function drawHud(top) {
+  const g = ctx;
+  g.textAlign = 'center';
+  hudText(textoM(meters(player.x)), cw / 2, top + 44, 46);
+  // a frase de baixo só é montada de novo quando o que ela diz muda (era traduzida e montada em todo quadro)
+  let vivos = -1;
+  if (!live) { vivos = 0; for (let i = 0; i < ghosts.length; i++) { const f = ghosts[i]; if (!f.dead && !f.gone) vivos++; } }
+  if (hudSub.live !== live || hudSub.vivos !== vivos) {
+    hudSub.live = live; hudSub.vivos = vivos;
+    const gh = live && live.who === 'fantasmas';
+    if (live && live.few) hudSub.txt = t(gh ? 'Passou {b} de {n} fantasmas' : 'Passou {b} de {n} jogadores', { b: live.below, n: live.others });
+    else if (live) hudSub.txt = t(gh ? 'À frente de {p}% dos fantasmas' : 'À frente de {p}% dos jogadores', { p: live.pct });
+    else hudSub.txt = t('{n} fantasmas no ar', { n: vivos });
+  }
+  const sub = hudSub.txt;
+  g.font = F_SUB; g.lineJoin = 'round';
+  g.strokeStyle = 'rgba(20,12,38,.85)'; g.lineWidth = 4; g.strokeText(sub, cw / 2, top + 69);
+  g.fillStyle = live && !live.few ? '#b8ffdc' : 'rgba(255,255,255,.85)';
+  g.fillText(sub, cw / 2, top + 69);
+  hudCounts(cw / 2, top + 94, g);
+}
 // contadores da corrida: cristal + XP e moeda + moedas
-function hudCounts(cx, y) {
-  const a = `${run.xp} XP`, b = String(run.coins);
-  ctx.font = `17px ${DISPLAY}`; ctx.lineJoin = 'round';
-  const wa = ctx.measureText(a).width, wb = ctx.measureText(b).width;
+function hudCounts(cx, y, g) {
+  if (hudXp.n !== run.xp) { hudXp.n = run.xp; hudXp.txt = `${run.xp} XP`; }
+  if (hudMoedas.n !== run.coins) { hudMoedas.n = run.coins; hudMoedas.txt = String(run.coins); }
+  const a = hudXp.txt, b = hudMoedas.txt;
+  g.font = F_CONTA; g.lineJoin = 'round';
+  const wa = g.measureText(a).width, wb = g.measureText(b).width;
   const w = 18 + wa + 22 + 18 + wb;
   let x = cx - w / 2;
-  ctx.save(); ctx.translate(x + 7, y - 6); drawGem(0, 0, 0.62, 0, false); ctx.restore();
-  x += 18; ctx.textAlign = 'left';
-  ctx.strokeStyle = '#1a1230'; ctx.lineWidth = 4; ctx.strokeText(a, x, y); ctx.fillStyle = '#f3c4ff'; ctx.fillText(a, x, y);
+  g.save(); g.translate(x + 7, y - 6); drawGem(0, 0, 0.62, 0, false, g); g.restore();
+  x += 18; g.textAlign = 'left';
+  g.strokeStyle = '#1a1230'; g.lineWidth = 4; g.strokeText(a, x, y); g.fillStyle = '#f3c4ff'; g.fillText(a, x, y);
   x += wa + 22;
-  ctx.save(); ctx.translate(x + 7, y - 6); drawCoin(0, 0, 1, 0.9); ctx.restore();
+  g.save(); g.translate(x + 7, y - 6); drawCoin(0, 0, 1, 0.9, g); g.restore();
   x += 18;
-  ctx.strokeText(b, x, y); ctx.fillStyle = '#ffe28a'; ctx.fillText(b, x, y);
+  g.strokeText(b, x, y); g.fillStyle = '#ffe28a'; g.fillText(b, x, y);
+}
+// o nome cabe em (lx, yy) sem encostar nos que já foram postos neste quadro?
+function livre(lx, yy, w) {
+  const u = nomesUsados;
+  for (let i = 0; i < nNomes; i += 3) if (Math.abs(u[i] - lx) < (u[i + 2] + w) / 2 && Math.abs(u[i + 1] - yy) < 15) return false;
+  return true;
+}
+// nome de um líder sobre o filhote dele: imagem feita uma vez (por tamanho de tela)
+const ETIQ_BASE = 15, ETIQ_H = 22;   // linha de base do texto e altura da imagem
+// Fica guardada no registro do líder (o mesmo no menu e na partida). Criar a imagem custa mais que um quadro
+// de texto, então nasce no máximo uma por quadro: quem ainda não tem aparece um instante depois.
+let etiqT = -1;
+const etiquetas = new WeakMap();   // registro do líder -> imagem do nome
+function etiqueta(g) {
+  let e = etiquetas.get(g.rec);
+  if (e && e.dpr === dpr && e.nick === g.rec.nick && e.pos === g.rec.seasonPos) return e;
+  if (etiqT === frameT) return null;
+  etiqT = frameT;
+  const sp = g.rec.seasonPos, mark = sp <= 3 ? SEASON_MARK[sp] : `${sp}º`, bd = badgeOf(g.rec.badge);
+  const txt = `${mark} ${bd ? bd + ' ' : ''}${g.rec.nick}`;
+  ctx.font = F_NOME;
+  const tw = ctx.measureText(txt).width;
+  const c = document.createElement('canvas'); c.width = Math.ceil((tw + 14) * dpr); c.height = Math.ceil(ETIQ_H * dpr);
+  const q = c.getContext('2d'); q.setTransform(dpr, 0, 0, dpr, c.width / 2, ETIQ_BASE * dpr);
+  q.font = F_NOME; q.textAlign = 'center'; q.lineJoin = 'round';
+  q.strokeStyle = 'rgba(20,12,38,.85)'; q.lineWidth = 3.5; q.strokeText(txt, 0, 0);
+  q.fillStyle = g.rec.nameColor ? nameColorOf(g.rec.nameColor) : '#fff'; q.fillText(txt, 0, 0);
+  e = { c, w: tw + 6, dpr, nick: g.rec.nick, pos: sp };
+  etiquetas.set(g.rec, e);
+  return e;
 }
 // cristal de XP: as águas vão do azul ao verde, ao laranja e ao roxo, então ele não depende só da cor:
 // violeta vivo, contorno branco grosso, borda escura por fora e um brilho que pulsa
 const GEM_W = 48;
-function drawGem(x, y, k = 1, pulso = 0, vert = VERT) {   // vert: o desenho está com o mundo girado
+function drawGem(x, y, k = 1, pulso = 0, vert = VERT, ctx = mainCtx) {   // vert: o desenho está com o mundo girado
   const w = GEM_W * k;
   if (pulso) {
     const a0 = ctx.globalAlpha, q = w * (0.9 + 0.2 * pulso);
@@ -1820,8 +1898,9 @@ function drawGem(x, y, k = 1, pulso = 0, vert = VERT) {   // vert: o desenho est
     ctx.drawImage(carimbo('cristal-brilho', GEM_W, paintGemGlow), x - q / 2, y - q / 2, q, q);
     ctx.globalAlpha = a0;
   }
-  ctx.drawImage(carimbo(vert ? 'cristal-v' : 'cristal', GEM_W, (g) => paintGem(g, vert)), x - w / 2, y - w / 2, w, w);
+  ctx.drawImage(carimbo(vert ? 'cristal-v' : 'cristal', GEM_W, vert ? paintGemV : paintGemH), x - w / 2, y - w / 2, w, w);
 }
+const paintGemV = (g) => paintGem(g, true), paintGemH = (g) => paintGem(g, false);
 function paintGemGlow(g) {
   const gr = g.createRadialGradient(0, 0, 6, 0, 0, 23);
   gr.addColorStop(0, 'rgba(255,255,255,.85)'); gr.addColorStop(0.45, 'rgba(255,225,255,.4)'); gr.addColorStop(1, 'rgba(255,225,255,0)');
@@ -1839,7 +1918,7 @@ function paintGem(g, vert) {
   g.fillStyle = '#dd7bff'; g.beginPath(); g.moveTo(0, -11); g.lineTo(8.5, 0); g.lineTo(0, 0); g.closePath(); g.fill();
   g.fillStyle = '#8f1fd0'; g.beginPath(); g.moveTo(0, 11); g.lineTo(8.5, 0); g.lineTo(0, 0); g.closePath(); g.fill();
 }
-function drawCoin(x, y, spin = 1, k = 1) {
+function drawCoin(x, y, spin = 1, k = 1, ctx = mainCtx) {
   const sx = Math.max(0.25, Math.abs(spin)), w = 18 * k * (VERT ? 1 : sx), h = 18 * k * (VERT ? sx : 1);
   ctx.drawImage(carimbo('moeda', 18, paintCoin), x - w / 2, y - h / 2, w, h);
 }
@@ -1850,8 +1929,9 @@ function paintCoin(g) {
 }
 
 // texto grande com contorno e relevo, no estilo da logo
-function hudText(t, x, y, size) {
-  ctx.font = `${size}px ${DISPLAY}`;
+const fontes = {};
+function hudText(t, x, y, size, ctx = mainCtx) {
+  ctx.font = fontes[size] || (fontes[size] = `${size}px ${DISPLAY}`);
   ctx.lineJoin = 'round';
   ctx.fillStyle = '#4f37c4'; ctx.fillText(t, x, y + size * 0.08);
   ctx.strokeStyle = '#1a1230'; ctx.lineWidth = size * 0.14; ctx.strokeText(t, x, y);
@@ -1860,8 +1940,8 @@ function hudText(t, x, y, size) {
 
 function drawBanners(top) {
   for (const b of banners) b.t += dF;
-  const short = (b) => b.kind === 'meter' || b.kind === 'pct';
-  banners = banners.filter((b) => b.t < (short(b) ? 70 : 130));
+  const short = bannerCurto;
+  enxuga(banners, bannerVivo);
   for (const b of banners) {
     const dur = short(b) ? 70 : 130;
     const pin = Math.min(1, b.t / 10), pout = Math.max(0, (b.t - dur + 20) / 20);
@@ -1871,21 +1951,22 @@ function drawBanners(top) {
     ctx.textAlign = 'center';
     if (short(b)) {
       ctx.translate(cw / 2, top + (b.kind === 'pct' ? 180 : 152) - pout * 10); ctx.scale(pop, pop);
-      ctx.font = `22px ${DISPLAY}`; ctx.fillStyle = b.kind === 'pct' ? '#5cf0a8' : '#ffd34d';
+      ctx.font = F_FAIXA; ctx.fillStyle = b.kind === 'pct' ? '#5cf0a8' : '#ffd34d';
       ctx.strokeStyle = '#1a1230'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
       ctx.strokeText(b.text, 0, 0); ctx.fillText(b.text, 0, 0);
     } else {
       ctx.translate(cw / 2, (VERT ? ch * 0.42 : ch * 0.3) + (b.kind === 'power' ? 78 : 0)); ctx.scale(pop, pop);
       const col = b.kind === 'record' ? '#ffd34d' : b.kind === 'power' ? b.color : '#fff';
-      ctx.font = `44px ${DISPLAY}`; ctx.lineJoin = 'round';
+      ctx.font = F_FAIXAO; ctx.lineJoin = 'round';
       ctx.fillStyle = b.kind === 'record' ? '#d9a514' : b.kind === 'power' ? '#1a1230' : '#4f37c4'; ctx.fillText(b.text, 0, 4);
       ctx.strokeStyle = '#1a1230'; ctx.lineWidth = 7; ctx.strokeText(b.text, 0, 0);
       ctx.fillStyle = col; ctx.fillText(b.text, 0, 0);
-      if (b.sub) { ctx.font = `600 17px ${BODY}`; ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillText(b.sub, 0, 30); }
+      if (b.sub) { ctx.font = F_FAIXA_SUB; ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillText(b.sub, 0, 30); }
     }
     ctx.restore();
   }
 }
+const F_FAIXA = `22px ${DISPLAY}`, F_FAIXAO = `44px ${DISPLAY}`, F_FAIXA_SUB = `600 17px ${BODY}`;
 const easeOutBack = (t) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2;
 
 // etiqueta "VOCÊ" com setinha sobre o jogador, no começo da partida
@@ -1966,16 +2047,21 @@ function drawWisp(x, y, color, vy, isPlayer, scale = 1, t = 0, ctx = mainCtx) {
 // Desenhar o wisp com caminhos e transparência é caro no Safari do iPhone; com 40 fantasmas
 // juntos no começo da partida o FPS caía. Cada fantasma vira uma imagem pequena, desenhada
 // uma vez (por cor, tamanho e fase da cauda) e depois só carimbada com drawImage.
-const sprites = new Map();
-let spriteK = 0;
+const sprites = new Map();   // cor -> Map(tamanho e fase -> desenho): achar o desenho não cria texto nenhum
+let spriteK = 0, spriteN = 0;
 const TAIL_PHASES = 6;
+// tamanho dos filhotes na tela. No CapiWisp! a "alma" que sobe quando um filhote some usa o mesmo tamanho
+// (era 0,60 contra 0,62): assim aproveita os desenhos prontos, em vez de criar 6 novos por cor no meio da partida.
+const GHOST_K = CAPI ? 0.62 : 0.82, SOUL_K = CAPI ? GHOST_K : 0.6;
 function wispSprite(color, scale, phase) {
   const K = dpr * cam.s;                       // pixels do aparelho por unidade do mundo
-  if (K !== spriteK) { sprites.clear(); spriteK = K; }
-  const key = `${color}|${scale}|${phase}`;
-  let sp = sprites.get(key);
+  if (K !== spriteK || spriteN > 600) { sprites.clear(); spriteK = K; spriteN = 0; }
+  let porCor = sprites.get(color);
+  if (!porCor) sprites.set(color, porCor = new Map());
+  const key = Math.round(scale * 1000) * 8 + phase;
+  let sp = porCor.get(key);
   if (sp) return sp;
-  if (sprites.size > 400) sprites.clear();
+  spriteN++;
   const r = R * scale;
   const ax = Math.ceil(2.9 * r * K) + 2, ay = Math.ceil(1.3 * r * K) + 2;
   const c = document.createElement('canvas');
@@ -1985,8 +2071,28 @@ function wispSprite(color, scale, phase) {
   // t escolhido para a cauda ficar na fase pedida (o balanço é sin(t / 5))
   drawWisp(0, 0, color, 0, false, scale, (phase / TAIL_PHASES) * Math.PI * 10, g);
   sp = { c, ax: ax / K, ay: ay / K, w: c.width / K, h: c.height / K };
-  sprites.set(key, sp);
+  porCor.set(key, sp);
   return sp;
+}
+// Aquecimento: os desenhos dos filhotes desta partida (cada cor em 6 fases da cauda) ficam prontos antes,
+// um por quadro, enquanto o jogo está parado no menu ou esperando o primeiro toque. Sem isso cada cor
+// nova que aparecia (e cada tom do arco-íris) era desenhada na hora, no meio da partida.
+const aquecer = [];
+function coresDe(id, out) {
+  const s = skinById[id] || SKINS[0];
+  if (s.color.startsWith('#')) { out.add(s.color); return; }
+  for (let t = 0; t < 600; t += 2) out.add(ghostColor(id, t));   // cores animadas: todos os tons por onde passam
+}
+function aquecerSprites(lista) {
+  const cores = new Set();
+  for (const g of lista) if (g.show !== false) coresDe(g.rec.skin, cores);
+  aquecer.length = 0;
+  for (const c of cores) for (let ph = 0; ph < TAIL_PHASES; ph++) { aquecer.push(c, GHOST_K, ph); if (SOUL_K !== GHOST_K) aquecer.push(c, SOUL_K, ph); }
+}
+function aquecerUm() {
+  if (!aquecer.length || state === 'playing' || state === 'countdown' || state === 'loading') return;
+  const ph = aquecer.pop(), k = aquecer.pop(), c = aquecer.pop();
+  wispSprite(c, k, ph);
 }
 // figuras pequenas e repetidas (moeda, cristal, bolinhas): desenhadas uma vez e carimbadas
 const carimbos = new Map();
@@ -2002,10 +2108,25 @@ function carimbo(key, w, draw) {
   }
   return c;
 }
+// bolinhas (partículas e rastros, centenas por quadro): guardadas direto pela cor
+const bolas = new Map();
+let bolaK = 0;
+function bolaDe(color) {
+  const K = dpr * cam.s;
+  if (K !== bolaK || bolas.size > 300) { bolas.clear(); bolaK = K; }
+  let c = bolas.get(color);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = c.height = Math.ceil(24 * K);
+    const b = c.getContext('2d'); b.setTransform(c.width / 24, 0, 0, c.width / 24, c.width / 2, c.width / 2);
+    b.fillStyle = color; b.beginPath(); b.arc(0, 0, 11, 0, 7); b.fill();
+    bolas.set(color, c);
+  }
+  return c;
+}
 // bolinha lisa; fora da tela do jogo (prévia da loja) desenha direto
 function bola(g, x, y, r, color) {
   if (g !== ctx) { g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); return; }
-  const c = carimbo('o' + color, 24, (b) => { b.fillStyle = color; b.beginPath(); b.arc(0, 0, 11, 0, 7); b.fill(); });
+  const c = bolaDe(color);
   const w = (24 / 11) * r;
   g.drawImage(c, x - w / 2, y - w / 2, w, w);
 }
@@ -2042,16 +2163,32 @@ function drawWispFast(x, y, color, vy, scale, t) {
 let last = performance.now(), acc = 0, fxAcc = 0, wakeT = -1;
 const STEP = 1000 / FPS;
 let dF = 1;   // tempo deste quadro, em passos de 1/60 s (efeitos que não são da simulação)
-function adianta(objs, a) {
-  const saved = [];
-  for (const o of objs) {
-    const dx = o.x - o.px, dy = o.y - o.py;
-    if (!(Math.abs(dx) < 12 && Math.abs(dy) < 12)) continue;   // sem posição anterior, ou acabou de reviver
-    saved.push(o, o.x, o.y); o.x += dx * a; o.y += dy * a;
-  }
-  return () => { for (let i = 0; i < saved.length; i += 3) { saved[i].x = saved[i + 1]; saved[i].y = saved[i + 2]; } };
+// quem foi adiantado neste quadro e onde estava (listas reaproveitadas: só o contador volta a zero)
+const adiQuem = [], adiX = [], adiY = [];
+let adiN = 0;
+function adianta(o, a) {
+  const dx = o.x - o.px, dy = o.y - o.py;
+  if (!(Math.abs(dx) < 12 && Math.abs(dy) < 12)) return;   // sem posição anterior, ou acabou de reviver
+  adiQuem[adiN] = o; adiX[adiN] = o.x; adiY[adiN] = o.y; adiN++;
+  o.x += dx * a; o.y += dy * a;
 }
+// devolve todo mundo à posição da simulação (sempre, mesmo se o desenho falhar: o ranking depende dela)
+function volta() {
+  for (let i = 0; i < adiN; i++) { const o = adiQuem[i]; o.x = adiX[i]; o.y = adiY[i]; }
+  adiN = 0;
+}
+// tira do lugar os itens que acabaram, sem criar outra lista (era um filter por quadro)
+function enxuga(arr, vivo) {
+  let n = 0;
+  for (let i = 0; i < arr.length; i++) { const v = arr[i]; if (vivo(v)) arr[n++] = v; }
+  if (arr.length !== n) arr.length = n;
+}
+const pVivo = (p) => p.life > 0, popVivo = (p) => p.t < 50;
+const bannerCurto = (b) => b.kind === 'meter' || b.kind === 'pct', bannerVivo = (b) => b.t < (bannerCurto(b) ? 70 : 130);
+const musica = { mode: 'off', intensity: 0, key: 0, slow: false, duck: false };
 function loop(now) {
+  // já pede o próximo quadro: se algo falhar no meio deste, o jogo não congela para sempre
+  requestAnimationFrame(loop);
   let dt = Math.min(100, Math.max(0, now - last)); last = now;
   if (Math.abs(dt - STEP) < 0.4) dt = STEP;   // tela de 60 Hz: um passo certinho por quadro
   dF = dt / STEP; tTela += dt;
@@ -2069,7 +2206,8 @@ function loop(now) {
     acc += dt;
     while (acc >= STEP - 1e-6) { stepAttract(); acc -= STEP; }
   }
-  for (const p of particles) {
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
     p.life -= dF;
     if (p.kind === 'fly') { const k = 1 - Math.max(0, p.life) / p.max, q = 1 - (0.75 - 0.5 * k) ** dF; p.x += (player.x - p.x) * q; p.y += (player.y - p.y) * q; continue; }
     p.x += (p.vx || 0) * dF; p.y += (p.vy || 0) * dF;
@@ -2079,30 +2217,31 @@ function loop(now) {
     else if (p.kind === 'confetti') { p.vx -= UPX * 0.15 * dF; p.vy -= UPY * 0.15 * dF; if (VERT) p.vy *= 0.98 ** dF; else p.vx *= 0.98 ** dF; p.rot += 0.2 * dF; }
     else if (!p.nograv) { p.vx -= UPX * 0.12 * dF; p.vy -= UPY * 0.12 * dF; }
   }
-  particles = particles.filter((p) => p.life > 0);
+  enxuga(particles, pVivo);
   if (particles.length > 700) particles.splice(0, particles.length - 700);
   if (soundReady) {
     const gm = state === 'playing' || state === 'countdown' || state === 'armed' || state === 'dead';
-    musicUpdate({
-      mode: state === 'loading' || state === 'ad' ? 'off' : gm ? 'game' : 'menu',
-      intensity: player && gm ? Math.min(1, meters(player.x) / 1500) : 0,
-      key: player && gm ? phaseIndex(player.x) : 0,
-      slow: !!(run && run.slow > 0 && state === 'playing'),
-      duck: state === 'dead',
-    });
+    musica.mode = state === 'loading' || state === 'ad' ? 'off' : gm ? 'game' : 'menu';
+    musica.intensity = player && gm ? Math.min(1, meters(player.x) / 1500) : 0;
+    musica.key = player && gm ? phaseIndex(player.x) : 0;
+    musica.slow = !!(run && run.slow > 0 && state === 'playing');
+    musica.duck = state === 'dead';
+    musicUpdate(musica);
   }
   if (player) {
     const a = Math.max(0, acc / STEP);
     if (state === 'playing') {
-      const volta = adianta([player, ...ghosts.filter((g) => g.show && !g.dead && !g.gone).map((g) => g.r)], a);
-      render(); volta();
+      adianta(player, a);
+      for (let i = 0; i < ghosts.length; i++) { const g = ghosts[i]; if (g.show && !g.dead && !g.gone) adianta(g.r, a); }
+      try { render(); } finally { volta(); }
     } else if (state === 'ready' && attract) {
-      const at = attract, cx = at.camX, cy = at.camY, volta = adianta(at.ghosts.filter((g) => !g.dead && !g.gone).map((g) => g.r), a);
+      const at = attract, cx = at.camX, cy = at.camY;
+      for (const g of at.ghosts) if (!g.dead && !g.gone) adianta(g.r, a);
       if (at.px !== undefined) { at.camX += (cx - at.px) * a; at.camY += (cy - at.py) * a; }
-      render(); volta(); at.camX = cx; at.camY = cy;
+      try { render(); } finally { volta(); at.camX = cx; at.camY = cy; }
     } else render();
+    aquecerUm();
   }
-  requestAnimationFrame(loop);
 }
 
 // ---------- entrada ----------
@@ -2127,6 +2266,7 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => { if (e.code === 'Space' || e.code === 'ArrowUp') input.down = false; });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { mandarTempo(); input.down = false; if (state === 'dead') finalizeRun(); }
+  else { last = performance.now(); acc = 0; }   // voltou: o relógio recomeça daqui, sem um salto de vários passos de uma vez
 });
 window.addEventListener('pagehide', () => { if (state === 'dead') finalizeRun(); });
 

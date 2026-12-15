@@ -16,7 +16,7 @@ export const PHASES = [
 ];
 
 // troca o conjunto de fases (protótipo CapiWisp!: lagoa no lugar da caverna)
-export function usePhases(list) { PHASES.splice(0, PHASES.length, ...list); }
+export function usePhases(list) { PHASES.splice(0, PHASES.length, ...list); lisas.length = 0; }
 
 export const phaseIndex = (x) => Math.max(0, Math.floor((x - START_X) / PHASE_W));
 export const phaseOf = (k) => PHASES[k % PHASES.length];
@@ -37,11 +37,18 @@ function mix(a, b, t) {
 export function rgba(hex, a) { const c = rgb(hex); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
 
 // paleta no ponto x do mundo, já misturada na transição entre fases
+// (fora da transição devolve sempre o mesmo objeto da fase: é chamada muitas vezes por quadro. Só leia.)
+const lisas = [];
+// quanto da fase nova já entrou no ponto x: 1 fora da transição
+export function phaseT(x) {
+  const k = phaseIndex(x), into = x - (START_X + k * PHASE_W);
+  return k === 0 || into >= BLEND ? 1 : into / BLEND;
+}
 export function paletteAt(x) {
   const k = phaseIndex(x);
   const into = x - (START_X + k * PHASE_W);
   const cur = phaseOf(k);
-  if (k === 0 || into >= BLEND) return { ...cur, k, t: 1 };
+  if (k === 0 || into >= BLEND) return lisas[k] || (lisas[k] = { ...cur, k, t: 1 });
   const prev = phaseOf(k - 1), t = into / BLEND;
   const out = { k, t, name: cur.name };
   for (const key of cur.sand ? ['rock', 'deep', 'mid', 'edge', 'glow', 'sand'] : ['rock', 'deep', 'mid', 'edge', 'glow']) out[key] = mix(prev[key], cur[key], t);

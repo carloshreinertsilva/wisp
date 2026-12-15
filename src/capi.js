@@ -31,20 +31,18 @@ export function drawCapi(ctx, color, r, isPlayer, t, vert) {
 
   // cabeça: crânio redondo + focinho quadradão (o jeitão de capivara)
   const hr = r * hk;
-  const head = new Path2D();
-  head.ellipse(-hr * 0.05, 0, hr * 0.92, hr * 0.84, 0, 0, Math.PI * 2);
-  if (vert) head.roundRect(hr * 0.1, -hr * 0.6, hr * 1.0, hr * 1.2, hr * 0.5);
-  else head.roundRect(hr * 0.05, -hr * 0.5, hr * 1.05, hr * 1.12, [hr * 0.35, hr * 0.5, hr * 0.5, hr * 0.35]);
-
   // orelhinhas (atrás da cabeça)
-  const ears = vert ? [[-hr * 0.5, -hr * 0.78], [-hr * 0.5, hr * 0.78]] : [[-hr * 0.42, -hr * 0.8]];
-  for (const [ex, ey] of ears) {
-    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(ex, ey, hr * 0.27, 0, 7); ctx.fill();
-    ctx.fillStyle = ESCURO; ctx.beginPath(); ctx.arc(ex, ey, hr * 0.14, 0, 7); ctx.fill();
-  }
+  if (vert) { orelha(ctx, color, -hr * 0.5, -hr * 0.78, hr); orelha(ctx, color, -hr * 0.5, hr * 0.78, hr); }
+  else orelha(ctx, color, -hr * 0.42, -hr * 0.8, hr);
+  // cabeça: crânio redondo + focinho quadradão (o jeitão de capivara), traçada direto na tela
+  // (antes era um Path2D novo a cada desenho; a capi do jogador é desenhada em todo quadro)
+  ctx.beginPath();
+  ctx.ellipse(-hr * 0.05, 0, hr * 0.92, hr * 0.84, 0, 0, Math.PI * 2);
+  if (vert) ctx.roundRect(hr * 0.1, -hr * 0.6, hr * 1.0, hr * 1.2, hr * 0.5);
+  else ctx.roundRect(hr * 0.05, -hr * 0.5, hr * 1.05, hr * 1.12, [hr * 0.35, hr * 0.5, hr * 0.5, hr * 0.35]);
   // contorno branco só por fora (traço largo por baixo, preenchimento por cima)
-  if (isPlayer) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.stroke(head); }
-  ctx.fillStyle = color; ctx.fill(head);
+  if (isPlayer) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.stroke(); }
+  ctx.fillStyle = color; ctx.fill();
   if (isPlayer) {
     ctx.fillStyle = 'rgba(255,255,255,.45)';
     ctx.beginPath(); ctx.ellipse(-hr * 0.4, vert ? -hr * 0.35 : -hr * 0.45, hr * 0.26, hr * 0.14, -0.5, 0, 7); ctx.fill();
@@ -70,6 +68,11 @@ export function drawCapi(ctx, color, r, isPlayer, t, vert) {
     ctx.fillStyle = 'rgba(255,140,170,.5)';
     ctx.beginPath(); ctx.ellipse(hr * 0.42, hr * 0.12, hr * 0.17, hr * 0.1, 0, 0, 7); ctx.fill();
   }
+}
+
+function orelha(ctx, color, ex, ey, hr) {
+  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(ex, ey, hr * 0.27, 0, 7); ctx.fill();
+  ctx.fillStyle = ESCURO; ctx.beginPath(); ctx.arc(ex, ey, hr * 0.14, 0, 7); ctx.fill();
 }
 
 function eye(ctx, x, y, hr, closed, vert) {
