@@ -24,7 +24,9 @@ concurrency:
 jobs:
   testflight:
     name: Compila, assina e envia ao TestFlight
-    runs-on: macos-15
+    # A partir de abril de 2027 a App Store só aceita apps feitos com o SDK do
+    # iOS 27 (aviso ITMS-90725). Usa o Xcode padrão desta máquina.
+    runs-on: xcode-27
     timeout-minutes: 60
     env:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -32,11 +34,8 @@ jobs:
       ASSINATURA: ${{ github.workspace }}/../assinatura
     steps:
       - uses: actions/checkout@v4
-      - name: Xcode 26
-        run: |
-          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
-          sudo xcode-select -s "$XCODE"
-          xcodebuild -version
+      - name: Versão do Xcode
+        run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - uses: actions/setup-node@v4
         with:
           node-version: 24
