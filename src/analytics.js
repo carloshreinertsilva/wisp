@@ -60,6 +60,17 @@ export function setProps(props) {
   } catch { /* nunca para o jogo */ }
 }
 
+// Aparelho da equipe: marcado à mão (7 toques no título "Como jogar"), sai das contas do painel pela propriedade
+// `equipe`. Guarda 'sim' ou 'nao'; quem nunca mexeu não manda nada.
+const EQUIPE_KEY = 'fdd:equipe';
+export const daEquipe = () => localStorage.getItem(EQUIPE_KEY) === 'sim';
+export function trocarEquipe() {
+  const equipe = daEquipe() ? 'nao' : 'sim';
+  localStorage.setItem(EQUIPE_KEY, equipe);
+  setProps({ equipe });
+  return equipe === 'sim';
+}
+
 export function initAnalytics(userProps = {}) {
   if (off) return;
   try {
@@ -81,7 +92,8 @@ export function initAnalytics(userProps = {}) {
       document.head.appendChild(s);
     }
     ready = true;
-    setProps(userProps);
+    const equipe = localStorage.getItem(EQUIPE_KEY);
+    setProps(equipe ? { ...userProps, equipe } : userProps);
     while (queue.length) { const [n, p] = queue.shift(); send(n, p); }
   } catch { /* nunca para o jogo */ }
 }

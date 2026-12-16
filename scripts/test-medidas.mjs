@@ -62,6 +62,18 @@ try {
   await js(`document.getElementById('menuBtn').click()`); await ate(`document.querySelector('#start.on')`); await sleep(300);
   await js(`document.querySelector('[data-go=skinsScr]').click(); document.querySelector('[data-tab=trails]').click(); document.querySelector('#skinsScr [data-back]').click(); document.querySelector('[data-go=help]').click(); 1`);
   assert.equal(await js(`document.getElementById('lembraBtn').textContent`), 'Lembretes: ligados');
+  // aparelho da equipe: 7 toques de verdade no título da ajuda ligam, mais 7 desligam; 6 não fazem nada
+  await sleep(500); await cmd('Emulation.setTouchEmulationEnabled', { enabled: true });
+  const [tx, ty] = await js(`(() => { const r = document.getElementById('helpTitulo').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  const tocar = async (v) => { for (let i = 0; i < v; i++) { await cmd('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: tx, y: ty }] }); await cmd('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(80); } };
+  const marca = () => js(`localStorage.getItem('fdd:equipe')`);   // com ?debug nada é enviado: o envio é conferido no fim, com ?analytics
+  await tocar(6); assert.equal(await marca(), null, '6 toques não marcam'); await sleep(1100);
+  await tocar(7); assert.equal(await marca(), 'sim', '7 toques marcam');
+  assert.equal(await js(`document.getElementById('toast').textContent`), 'Aparelho da equipe: ligado');
+  if (process.argv[3]) { await sleep(300); writeFileSync(process.argv[3], Buffer.from((await cmd('Page.captureScreenshot')).result.data, 'base64')); }
+  await sleep(1100); await tocar(7); assert.equal(await marca(), 'nao', 'mais 7 desmarcam');
+  await sleep(1100); await tocar(7);
+  await cmd('Emulation.setTouchEmulationEnabled', { enabled: false });
   await js(`Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); 1`);
   n = await nomes();
   for (const e of ['primeira_partida', 'run_start', 'phase_reach', 'crash', 'ad_offer', 'ad_show', 'ad_revenue', 'ad_close', 'revive_ad', 'run_end', 'jogou_3', 'lembretes_pergunta', 'lembretes', 'clique', 'tempo', 'shop_view'.replace('shop_view', 'clique')]) assert(n.includes(e), 'faltou ' + e);
@@ -77,6 +89,12 @@ try {
     await sleep(3600);
     assert.equal((await evs('lembrete_aberto')).length, toca ? 1 : 0); assert.equal((await evs('lembrete_ignorado')).length, toca ? 0 : 1);
     assert.equal((await evs('voltou')).length, 1);
+  }
+  // a marca vai para o Analytics em toda abertura (o plugin daqui é de mentira: nada sai do computador)
+  for (const marcado of ['sim', null]) {
+    await js(marcado ? `localStorage.setItem('fdd:equipe', '${marcado}')` : `localStorage.removeItem('fdd:equipe')`);
+    await cmd('Page.navigate', { url: url + '&analytics' }); await sleep(500); await ate(`window.__fdd && __fdd.state === 'ready'`);
+    assert.deepEqual(await js(`__fb.filter(([k, a]) => k === 'setUserProperty' && a.key === 'equipe').map(([, a]) => a.value)`), marcado ? ['sim'] : [], 'propriedade equipe na abertura');
   }
   console.log('eventos vistos:', [...new Set(n)].join(', '));
   console.log('medidas: tudo certo');

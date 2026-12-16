@@ -29,7 +29,11 @@ Com `?debug` ou no servidor local nada é enviado; com `?debug` os eventos ficam
 | Compartilham? | `share` | `distance`, `method` |
 | O jogo quebrou? | `erro_js` | `msg`, `onde` |
 
-Propriedades do jogador (para filtrar qualquer relatório): `partidas`, `dias`, `streak`, `lembretes`, `sem_anuncios`, `lang`.
+Propriedades do jogador (para filtrar qualquer relatório): `partidas`, `dias`, `streak`, `lembretes`, `sem_anuncios`, `lang`, `equipe`.
+
+**Aparelho da equipe:** em "Como jogar", toque 7 vezes seguidas no título. O aviso "Aparelho da equipe: ligado" confirma e a
+propriedade `equipe` vira `sim`; repetir desliga (`nao`). O painel diário tira esses aparelhos das contas. Vale só dali em
+diante, e reinstalar o jogo apaga a marca.
 
 ## Limites do que dá para saber
 
@@ -47,7 +51,7 @@ Administrador → Definições personalizadas. Sem isso o parâmetro é coletado
 
 - **Dimensões do evento:** `phase`, `botao`, `tela`, `tipo`, `onde`, `dias`, `origem`, `ligado`, `ganhou`, `kind`, `motivo`
 - **Métricas do evento:** `distance`, `seconds`, `jogando_s`, `tela_s`
-- **Dimensões do usuário:** `partidas`, `dias`, `streak`, `lembretes`
+- **Dimensões do usuário:** `partidas`, `dias`, `streak`, `lembretes`, `equipe`
 - **Eventos principais** (depois importados no Google Ads): `primeira_partida`, `jogou_3`, `jogou_5`, `seguidos_2`, `seguidos_3`, `fase_5`, `fase_10`
 
 ## Metas para decidir

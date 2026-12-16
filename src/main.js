@@ -8,7 +8,7 @@ import * as net from './net.js';
 import { MAG_F, MAG_REACH } from './verify.js';
 import * as ads from './ads.js';
 import { criarCompras, PRODUTO } from './compras.js';
-import { initAnalytics, track, screen, setProps } from './analytics.js';
+import { initAnalytics, track, screen, setProps, trocarEquipe } from './analytics.js';
 import { planejar, perguntar, entregues } from './lembretes.js';
 import { drawCave, drawObstacle, paletteAt, phaseIndex, phaseOf, usePhases } from './art.js';
 import { drawLagoon, drawLagoonObstacle, addWake, drawWakes, LAGOA_PHASES, LAGOA_STYLES } from './lagoa.js';
@@ -2344,6 +2344,16 @@ function renderLangs() {
   }
 }
 renderLangs();
+// aparelho da equipe (fora das estatísticas do painel): 7 toques seguidos no título da ajuda, sem 1 s de pausa
+let toquesEquipe = 0, ultimoToqueEquipe = 0;
+$('helpTitulo').onclick = (e) => {
+  e.stopPropagation();
+  const agora = performance.now();
+  toquesEquipe = agora - ultimoToqueEquipe < 1000 ? toquesEquipe + 1 : 1; ultimoToqueEquipe = agora;
+  if (toquesEquipe < 7) return;
+  toquesEquipe = 0;
+  toast(trocarEquipe() ? t('Aparelho da equipe: ligado') : t('Aparelho da equipe: desligado'));
+};
 $('reviveBtn').onclick = revive;
 $('buyBtn').onclick = (e) => { e.stopPropagation(); shopBuyOrUse(); };
 $('shopAdBtn').onclick = (e) => { e.stopPropagation(); shopAd(); };

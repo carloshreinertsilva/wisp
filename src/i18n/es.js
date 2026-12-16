@@ -259,6 +259,8 @@ export const es = {
   "Lembretes": "Recordatorios",
   "Lembretes ligados": "Recordatorios activados",
   "Lembretes desligados": "Recordatorios desactivados",
+  "Aparelho da equipe: ligado": "Dispositivo del equipo: activado",
+  "Aparelho da equipe: desligado": "Dispositivo del equipo: desactivado",
   "Para receber, permita as notificações nos ajustes do celular.": "Para recibirlos, permite las notificaciones en los ajustes del teléfono.",
   "Lembretes: ligados": "Recordatorios: sí",
   "Lembretes: desligados": "Recordatorios: no",
