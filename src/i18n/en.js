@@ -258,6 +258,8 @@ export const en = {
   "Lembretes": "Reminders",
   "Lembretes ligados": "Reminders on",
   "Lembretes desligados": "Reminders off",
+  "Aparelho da equipe: ligado": "Team device: on",
+  "Aparelho da equipe: desligado": "Team device: off",
   "Para receber, permita as notificações nos ajustes do celular.": "To get them, allow notifications in your phone settings.",
   "Lembretes: ligados": "Reminders: on",
   "Lembretes: desligados": "Reminders: off",
