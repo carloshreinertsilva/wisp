@@ -2,19 +2,20 @@
 // do mesmo jeito que o jogo (src/main.js: tick e collectItems). Usado pelo servidor
 // (supabase/functions/verify-run) para não confiar nos números que o aparelho manda.
 // Só depende de sim.js: roda igual no navegador, no Node e no Deno.
-import { Cave, Runner, Items, Powers, R, ITEM_R, ITEM_XP, MINI_K, meters, genVersion } from './sim.js';
+import { Cave, Runner, Items, Powers, R, ITEM_R, ITEM_XP, GEM_COINS, MINI_K, meters, genVersion, RUN_VERSION } from './sim.js';
 
 export const MAG_F = 480, MAG_REACH = 130;   // ímã: duração (quadros) e alcance
 const MAX_F = 60 * 60 * 20;
 
+// version = regra da corrida: a atual (RUN_VERSION) ou a do dia, para quem ainda não atualizou o app.
 // rec = {inputs, revives, death_frame}; devolve {ok, why?, distance, xp, coins, frames}
-export function verifyRun(dayKey, rec, version = genVersion(dayKey)) {
+export function verifyRun(dayKey, rec, version = RUN_VERSION) {
   const bad = (why) => ({ ok: false, why, distance: 0, xp: 0, coins: 0, frames: 0 });
   const ins = rec && rec.inputs, rv = (rec && rec.revives) || [], end = rec && rec.death_frame;
   if (!Array.isArray(ins) || !Array.isArray(rv) || !Number.isInteger(end) || end < 1 || end > MAX_F) return bad('registro inválido');
-  if (version !== genVersion(dayKey)) return bad('versão');
+  if (version !== RUN_VERSION && version !== genVersion(dayKey)) return bad('versão');
   for (let i = 1; i < ins.length; i++) if (!(ins[i] > ins[i - 1])) return bad('toques fora de ordem');
-  const cave = new Cave(dayKey), powers = new Powers(cave, dayKey), items = new Items(cave, dayKey);
+  const cave = new Cave(dayKey, version), powers = new Powers(cave, dayKey), items = new Items(cave, dayKey);
   const r = new Runner(cave, powers), got = new Set();
   let k = 0, mag = 0, xp = 0, coins = 0, used = 0;
   for (;;) {
@@ -32,7 +33,7 @@ export function verifyRun(dayKey, rec, version = genVersion(dayKey)) {
       const dx = it.x - r.x, dy = it.y - r.y;
       if (dx * dx + dy * dy > reach * reach) continue;
       got.add(j);
-      if (it.kind === 'xp') xp += ITEM_XP; else coins++;
+      if (it.kind !== 'xp') coins++; else if (version >= 3) coins += GEM_COINS; else xp += ITEM_XP;
     }
     if (hit) {
       if (used < rv.length && rv[used] === r.f) { used++; r.revive(); continue; }

@@ -14,6 +14,8 @@ Com `?debug` ou no servidor local nada é enviado; com `?debug` os eventos ficam
 | Quantos compram "Remover anúncios"? | `compra_vista` → `compra_inicio` → `compra_fim` | `onde`, `resultado` |
 | Quantos voltaram em outro dia? | `voltou` e o relatório de retenção | `dias` |
 | Quantas partidas e como terminam? | `run_start`, `crash`, `run_end` | `distance`, `phase`, `seconds`, `touches`, `powers`, `revives` |
+| Conquistam as estrelas do dia? | `estrela` (só quando é nova no dia), `chegada_1` (uma vez por aparelho) | `n` (1 a 3), `distance` |
+| Ainda encostam na margem na largada? | `crash`, `run_end` | `quiques` (toques na margem ou em obstáculo até os 100 m), `estrelas` |
 | Até que fase chegam? | `phase_reach` | `phase` |
 | Quanto tempo jogam? | `tempo` (ao sair do app) | `jogando_s`, `tela_s`, `runs` |
 | O que tocam? | `clique` | `botao`, `tela` |
@@ -34,6 +36,12 @@ Propriedades do jogador (para filtrar qualquer relatório): `partidas`, `dias`, 
 **Aparelho da equipe:** em "Como jogar", toque 7 vezes seguidas no título. O aviso "Aparelho da equipe: ligado" confirma e a
 propriedade `equipe` vira `sim`; repetir desliga (`nao`). O painel diário tira esses aparelhos das contas. Vale só dali em
 diante, e reinstalar o jogo apaga a marca.
+
+## Antes e depois da largada protegida
+
+A partir da versão com largada protegida ninguém termina com menos de 100 m, então a distância mediana não se compara com a
+de antes. Para saber se melhorou, comparar: quem passa de 300 m (era 24% das melhores marcas do dia, 14 a 21/12/2026),
+`jogou_3` ÷ `first_open` (era 46%) e a volta no dia seguinte (era 7%).
 
 ## Limites do que dá para saber
 

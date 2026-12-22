@@ -1,7 +1,7 @@
 import './compat.js';
 import { CONFIG } from '../config.js';
 import {
-  Cave, Runner, Ghost, makeBot, meters, genVersion, H, SEG, R, START_X, FPS, hashStr, Items, ITEM_XP, ITEM_R,
+  Cave, Runner, Ghost, makeBot, meters, RUN_VERSION, PROT_M, H, SEG, R, START_X, FPS, hashStr, Items, GEM_COINS, ITEM_R,
   Powers, POWER_R, MINI_F, MINI_K,
 } from './sim.js';
 import * as net from './net.js';
@@ -47,12 +47,12 @@ function todayKey() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 const DAY = todayKey();
-const GEN_VERSION = genVersion(DAY);   // 1 até 31/12/2026; 2 (cavernas com trechos variados) depois
+const GEN_VERSION = RUN_VERSION;   // regra da corrida (src/sim.js); o desenho da caverna continua seguindo o dia
 const DAY_NUM = Math.round((Date.parse(DAY + 'T00:00:00Z') - Date.parse(LAUNCH + 'T00:00:00Z')) / 86400000) + 1;
 const COUNTRY = ((navigator.language || '').split('-')[1] || '').toUpperCase() || null;
 
 // ---------- skins ----------
-// price 0 = de graça. season: n = prêmio de quem termina a temporada em n-ésimo (ou melhor) — não se compra. As compradas ficam em fdd:owned:<id> (mesma chave das antigas premium).
+// price 0 = de graça. season: n = prêmio de quem termina a semana em n-ésimo (ou melhor) — não se compra. As compradas ficam em fdd:owned:<id> (mesma chave das antigas premium).
 // A skin vai junto com o fantasma para o servidor (só letras minúsculas); quem tiver uma versão
 // antiga do app vê uma skin desconhecida como Clássico.
 const SKINS = [
@@ -100,7 +100,7 @@ const TRAILS = [
 const trailById = Object.fromEntries(TRAILS.map((s) => [s.id, s]));
 const TRAIL_N = 28;
 // destaque no ranking: cor do nome e emblema (vão para o servidor e aparecem para todo mundo).
-// A coroa não se compra: é do 1º da temporada (2º e 3º ganham medalha).
+// A coroa não se compra: é do 1º da semana (2º e 3º ganham medalha).
 const NAME_COLORS = [
   { id: 'branco', name: 'Branco', color: '#ffffff', price: 0 },
   { id: 'ciano', name: 'Ciano', color: '#6fd3ff', price: 800 },
@@ -179,7 +179,7 @@ function owned(kind, id) {
   const it = catalog(kind)[id];
   return !!it && (it.price === 0 || !!localStorage.getItem(ownKey(kind, id)));
 }
-const seasonText = (it) => t('Prêmio do {n}º lugar da temporada', { n: it.season });
+const seasonText = (it) => t('Prêmio do {n}º lugar da semana', { n: it.season });
 let trailId = localStorage.getItem('fdd:rastro') || 'luz';
 if (!owned('trail', trailId)) trailId = 'luz';
 let colorId = localStorage.getItem('fdd:cor') || 'branco';
@@ -271,6 +271,12 @@ let PID = localStorage.getItem('fdd:pid');
 if (!PID) { PID = makeId(); localStorage.setItem('fdd:pid', PID); }
 let nick = localStorage.getItem('fdd:nick') || '';
 // moedas juntadas nas cavernas (gastas na loja)
+// ---------- objetivo do dia: três estrelas (a terceira é a chegada) ----------
+const STARS = [200, 400, 800];
+const starsOf = (m) => STARS.filter((s) => m >= s).length;
+const starText = (n) => '★'.repeat(n) + '☆'.repeat(STARS.length - n);
+// o guia "segure / solte" acompanha a largada até o jogador conquistar a primeira estrela da vida
+let guia = !localStorage.getItem('fdd:guia');
 let coins = Number(localStorage.getItem('fdd:coins') || 0);
 const addCoins = (n) => { coins += n; localStorage.setItem('fdd:coins', String(coins)); };
 const setCoins = (n) => { coins = n; localStorage.setItem('fdd:coins', String(coins)); };
@@ -300,7 +306,7 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add
 
 // ---------- estado ----------
 const cave = new Cave(DAY);
-const items = new Items(cave, DAY);   // moedas e cristais de XP do dia
+const items = new Items(cave, DAY);   // moedas e cristais do dia
 const powers = new Powers(cave, DAY); // poderes especiais do dia
 let pool = [];          // registros de fantasmas (outros jogadores / bots)
 let ghosts = [];        // Ghost em reprodução nesta partida
@@ -312,7 +318,7 @@ let introRuns = Number(localStorage.getItem('fdd:intro') || 0);
 
 function newRun() {
   player = new Runner(cave, powers);
-  run = { inputs: [], revives: [], death_frame: 0, distance: 0, skin, finalized: false, xp: 0, coins: 0, got: new Set(), slow: 0, mag: 0, powers: 0 };
+  run = { inputs: [], revives: [], death_frame: 0, distance: 0, skin, finalized: false, coins: 0, stars: 0, bumps: 0, got: new Set(), slow: 0, mag: 0, powers: 0 };
   const own = store.runs.slice(-5).map((r) => ({ ...r, own: true }));
   const list = pool.slice(0, CONFIG.ghostLimit).concat(own);
   // todos são simulados (contagem e estatística), mas só uma amostra é desenhada: as suas sempre aparecem
@@ -364,7 +370,7 @@ function hideLoading() {
 }
 async function load() {
   $('dayLabel').textContent = `${t('Caverna #{n}', { n: DAY_NUM })} · ${fmtDay(DAY)}`;
-  // líderes da temporada: a melhor corrida de hoje de cada um, sempre na caverna e com nome
+  // líderes da semana: a melhor corrida de hoje de cada um, sempre na caverna e com nome
   const [real, leaders] = net.online() ? await Promise.all([
     net.fetchGhosts(DAY, GEN_VERSION, CONFIG.ghostLimit).catch((e) => { console.warn('Falha ao buscar fantasmas', e); return []; }),
     net.fetchLeaderGhosts(DAY, GEN_VERSION).catch((e) => { console.warn('Sem fantasmas dos líderes', e); return []; }),
@@ -385,7 +391,7 @@ async function load() {
   pool.unshift(...leaders);   // na frente: entram sempre e são desenhados
   $('ghostLabel').textContent = net.online()
     ? (real.length >= 5 ? t('{n} fantasmas na caverna hoje', { n: real.length }) : t('Seja um dos primeiros fantasmas de hoje'))
-      + (leaders.length ? ' · ' + tn(leaders.length, '{n} líder da temporada', '{n} líderes da temporada') : '')
+      + (leaders.length ? ' · ' + tn(leaders.length, '{n} líder da semana', '{n} líderes da semana') : '')
     : t('{n} fantasmas (modo demo)', { n: pool.length });
   newRun();
   resetAttract();
@@ -400,7 +406,8 @@ async function load() {
 }
 
 function updateBest() {
-  $('bestLabel').textContent = store.best ? t('Seu recorde hoje: {p} pts', { p: store.best }) : '';
+  $('bestLabel').textContent = store.best ? t('Seu recorde hoje: {m} m', { m: store.best }) : '';
+  paintStars($('starsToday'), starsOf(store.best));
   // sequência de dias: acesa se já jogou hoje, apagada (mas visível) se ainda falta jogar para não perder
   const st = streakInfo();
   const el = $('streakPill');
@@ -408,6 +415,16 @@ function updateBest() {
   el.classList.toggle('cold', !st.today);
   el.title = st.today ? tn(st.current, '{n} dia seguido', '{n} dias seguidos') : t('Jogue hoje para manter a sequência de {n}', { n: st.current });
   $('streakNum').textContent = st.current;
+}
+
+// as três estrelas, com a distância de cada uma; n = quantas já são do jogador
+function paintStars(box, n) {
+  box.replaceChildren(...STARS.map((m, i) => {
+    const s = Object.assign(document.createElement('span'), { className: i < n ? 'on' : '' });
+    s.append(Object.assign(document.createElement('i'), { textContent: '★' }), `${m} m`);
+    return s;
+  }));
+  box.setAttribute('aria-label', t('{n} de 3 estrelas hoje', { n }));
 }
 
 // ---------- loja ----------
@@ -423,9 +440,9 @@ const TABS = {
 };
 const SHOP_NOTES = {
   skin: 'Sua skin aparece no seu fantasma para todo mundo que joga depois de você.',
-  trail: 'O rastro aparece atrás do seu Wisp e, se você estiver entre os líderes da temporada, no seu fantasma.',
+  trail: 'O rastro aparece atrás do seu Wisp e, se você estiver entre os líderes da semana, no seu fantasma.',
   color: 'A cor do seu nome no ranking e no seu fantasma, para todo mundo ver.',
-  badge: 'O emblema aparece ao lado do seu nome no ranking. A coroa 👑 é só do 1º da temporada!',
+  badge: 'O emblema aparece ao lado do seu nome no ranking. A coroa 👑 é só do 1º da semana!',
 };
 function renderSkins() {
   const tab = TABS[shopTab], kind = tab.kind, list = tab.list, using = tab.get();
@@ -565,7 +582,6 @@ function startShopPreview() {
 }
 
 // ---------- ranking ----------
-let rankScope = 'all';
 const esc = (t) => { const d = document.createElement('span'); d.textContent = t; return d; };
 
 function renderNickBox() {
@@ -578,7 +594,7 @@ function renderNickBox() {
     box.append(ch);
     return;
   }
-  box.append(nick ? t('Novo apelido:') : t('Escolha um apelido para aparecer no ranking:'));
+  box.append(nick ? t('Novo apelido:') : t('Você entra no ranking ao jogar. Se quiser, já escolha seu apelido:'));
   const f = document.createElement('form');
   const inp = Object.assign(document.createElement('input'), { maxLength: 16, placeholder: t('ex.: Morcego_Veloz'), value: nick, autocomplete: 'off' });
   const ok = Object.assign(document.createElement('button'), { className: 'primary', type: 'submit', textContent: t('Salvar') });
@@ -604,49 +620,36 @@ function renderNickBox() {
   box.append(f);
 }
 
-// datas da semana (segunda a domingo) e da temporada (mês) que contêm o dia de hoje
+// datas da semana (segunda a domingo) que contém o dia de hoje
 function periodInfo() {
   const d = new Date(DAY + 'T12:00:00Z'), dow = (d.getUTCDay() + 6) % 7;   // 0 = segunda
   const add = (n) => new Date(d.getTime() + n * 86400000).toISOString().slice(0, 10);
-  const monthEnd = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
-  let month = '';
-  try { month = new Intl.DateTimeFormat(LOCALE, { month: 'long', timeZone: 'UTC' }).format(d); } catch {}
-  return { weekStart: add(-dow), weekEnd: add(6 - dow), weekLeft: 6 - dow, month, monthLeft: monthEnd - d.getUTCDate() };
+  return { weekStart: add(-dow), weekEnd: add(6 - dow), weekLeft: 6 - dow };
 }
 const leftText = (n) => (n === 0 ? t('termina hoje') : tn(n, 'termina amanhã', 'termina em {n} dias'));
-let rankPeriod = 'day';
+// a partir desta semana os itens exclusivos saem para o pódio semanal (antes, para a temporada de dezembro)
+const WEEK_PRIZES_FROM = '2026-12-28';
+let rankPeriod = 'week';
 
 async function openRank() {
   renderNickBox.editing = false;
   renderNickBox();
   // veio do fim de partida: a corrida entra no ranking agora (e o reviver deixa de valer)
-  if (state === 'dead') { $('reviveRow').style.display = 'none'; await finalizeRun(); }
+  if (state === 'dead') { $('reviveRow').style.display = 'none'; await finalizeRun(); if (cur === 'rank') renderNickBox(); }
   loadRank();
 }
 
 function paintRankHead() {
-  const P = periodInfo(), info = $('seasonInfo'), ct = $('countryTab');
+  const P = periodInfo(), info = $('seasonInfo');
   for (const b of document.querySelectorAll('#periodTabs .tab')) b.classList.toggle('on', b.dataset.period === rankPeriod);
-  $('scopeTabs').style.display = rankPeriod === 'day' && COUNTRY ? '' : 'none';
-  ct.textContent = `${flag(COUNTRY)} ${countryName(COUNTRY)}`.trim();
-  info.hidden = false;
-  if (rankPeriod === 'day') {
-    $('rankTitle').textContent = t('Ranking de hoje');
-    $('rankDay').textContent = `${t('Caverna #{n}', { n: DAY_NUM })} · ${fmtDay(DAY)}`;
-    info.innerHTML = t('Cada dia vale até <b>150 ★</b> na semana e na temporada: 10 por jogar, mais a sua posição e o pódio.');
-  } else if (rankPeriod === 'week') {
-    $('rankTitle').textContent = t('Ranking da semana');
+  $('rankTitle').textContent = rankPeriod === 'week' ? t('Ranking da semana') : t('Ranking geral');
+  info.hidden = rankPeriod !== 'week';
+  if (rankPeriod === 'week') {
     $('rankDay').textContent = `${fmtDay(P.weekStart, true)} – ${fmtDay(P.weekEnd, true)} · ${leftText(P.weekLeft)}`;
-    info.innerHTML = t('O pódio da semana ganha bônus na temporada: <b>1º +300 ★</b> · <b>2º +200 ★</b> · <b>3º +100 ★</b>');
-  } else if (rankPeriod === 'season') {
-    $('rankTitle').textContent = t('Temporada');
-    $('rankDay').textContent = `${P.month.charAt(0).toUpperCase()}${P.month.slice(1)} · ${leftText(P.monthLeft)}`;
-    info.innerHTML = t('Quem fechar o mês no pódio ganha skins exclusivas: <b>1º Arco-íris</b> · <b>2º Aurora</b> · <b>3º Brasa</b>');
-  } else {
-    $('rankTitle').textContent = t('Recordes');
-    $('rankDay').textContent = t('A melhor corrida de cada jogador, de todos os tempos');
-    info.hidden = true;
-  }
+    info.innerHTML = P.weekStart >= WEEK_PRIZES_FROM
+      ? t('O pódio da semana ganha skins exclusivas: <b>1º Arco-íris</b> · <b>2º Aurora</b> · <b>3º Brasa</b>')
+      : t('Vale a sua maior distância da semana. Os prêmios da temporada de dezembro saem em 1º de janeiro.');
+  } else $('rankDay').textContent = t('A maior distância de cada jogador, de todos os tempos');
 }
 
 async function loadRank() {
@@ -658,10 +661,7 @@ async function loadRank() {
   msg(t('Carregando…'));
   let rows;
   try {
-    rows = period === 'day' ? await net.fetchTopStyled(DAY, GEN_VERSION, PID, rankScope === 'country' ? COUNTRY : null, 50)
-      : period === 'week' ? await net.fetchWeek(DAY, PID, 50)
-      : period === 'season' ? await net.fetchSeason(DAY, PID, 50)
-      : await net.fetchRecords(PID, 50);
+    rows = await net.fetchRanking(period === 'week' ? DAY : null, PID, 50);
   } catch (e) {
     if (period !== rankPeriod) return;
     list.innerHTML = '';
@@ -669,7 +669,7 @@ async function loadRank() {
   }
   if (period !== rankPeriod) return;   // trocou de aba enquanto carregava
   list.innerHTML = '';
-  if (!rows.length) return msg(nick ? t('Ninguém no ranking ainda. Jogue e seja o primeiro!') : t('Ninguém no ranking ainda.'));
+  if (!rows.length) return msg(t('Ninguém no ranking ainda. Jogue e seja o primeiro!'));
   let lastPos = 0;
   for (const r of rows) {
     if (r.pos > lastPos + 1 && lastPos >= 50) { const g = document.createElement('li'); g.className = 'gap'; g.textContent = '⋯'; list.append(g); }
@@ -678,30 +678,19 @@ async function loadRank() {
     const pos = Object.assign(document.createElement('span'), { className: 'pos', textContent: r.pos <= 3 ? ['🥇', '🥈', '🥉'][r.pos - 1] : r.pos });
     const dot = Object.assign(document.createElement('span'), { className: 'dot' });
     dot.style.background = swatchBg((skinById[r.skin] || SKINS[0]).color);
-    const bd = badgeOf(r.badge), sp = Number(r.season_pos) || 0;
+    const bd = badgeOf(r.badge);
     const nm = Object.assign(esc((bd ? bd + ' ' : '') + r.nick + (r.me ? ` (${t('você')})` : '')), { className: 'nick' });
     if (r.name_color) nm.style.color = nameColorOf(r.name_color);
-    if (sp >= 1 && sp <= 3 && period !== 'season') {
-      nm.append(Object.assign(document.createElement('span'), { className: 'smark', textContent: ' ' + SEASON_MARK[sp], title: t('{n}º da temporada', { n: sp }) }));
-    }
     const ds = Object.assign(document.createElement('span'), { className: 'dist' });
-    if (period === 'day') ds.textContent = `${r.distance} pts`;
-    else if (period === 'all') ds.textContent = `${r.score} pts`;
-    else ds.textContent = `${r.pts} ★`;
-    if (period === 'week' || period === 'season') {
-      nm.append(Object.assign(document.createElement('span'), { className: 'days', textContent: tn(Number(r.days), '{n} dia', '{n} dias') }));
-    } else if (period === 'all' && r.day) {
-      nm.append(Object.assign(document.createElement('span'), { className: 'days', textContent: fmtDay(r.day, true) }));
-    }
+    ds.textContent = `${r.distance} m`;
+    if (r.day) nm.append(Object.assign(document.createElement('span'), { className: 'days', textContent: fmtDay(r.day, true) }));
     li.append(pos, dot, nm, ds);
     list.append(li);
   }
-  if (!rows.some((r) => r.me) && nick) {
-    msg(period === 'day' ? t('Você ainda não jogou hoje.') : period === 'all' ? t('Jogue para entrar nos recordes.') : t('Jogue hoje para somar pontos.'));
-  }
+  if (!rows.some((r) => r.me)) msg(t('Jogue uma partida para entrar no ranking.'));
 }
 
-// prêmios do pódio: ao abrir o jogo, libera as skins das temporadas encerradas em que você ficou no pódio
+// prêmios do pódio: ao abrir o jogo, libera as skins das semanas encerradas (e das temporadas até dezembro/2026) em que você ficou no pódio
 async function checkPrizes() {
   if (!net.online() || DEBUG || !nick) return;
   let rows;
@@ -719,7 +708,7 @@ async function checkPrizes() {
     localStorage.setItem(key, String(r.pos));
     track('season_prize', { season: r.season, pos: r.pos });
     sfx('record');
-    toast(t('🏆 {p}º lugar na temporada! Liberado: {itens}', { p: r.pos, itens: got.join(', ') }));
+    toast(t('🏆 {p}º lugar no ranking! Liberado: {itens}', { p: r.pos, itens: got.join(', ') }));
   }
 }
 
@@ -761,7 +750,7 @@ function renderStats() {
   const cells = [
     [`${streak}🔥`, t('sequência atual')], [bestStreak, t('melhor sequência')],
     [keys.length, t('dias jogados')], [total, t('partidas')],
-    [`${record} pts`, t('recorde de sempre')], [`${days[DAY]?.best ?? 0} pts`, t('recorde de hoje')],
+    [`${record} m`, t('recorde de sempre')], [`${days[DAY]?.best ?? 0} m`, t('recorde de hoje')],
   ];
   const g = $('statGrid'); g.innerHTML = '';
   for (const [v, l] of cells) {
@@ -777,7 +766,7 @@ function renderStats() {
     const li = document.createElement('li');
     li.append(
       Object.assign(document.createElement('span'), { className: 'nick', textContent: `${t('Caverna #{n}', { n })} · ${fmtDay(k, true)}${i === 0 ? ` (${t('hoje')})` : ''}` }),
-      Object.assign(document.createElement('span'), { className: 'dist', textContent: days[k] ? `${days[k].best} pts` : '—' }),
+      Object.assign(document.createElement('span'), { className: 'dist', textContent: days[k] ? `${starText(starsOf(days[k].best))}  ${days[k].best} m` : '—' }),
     );
     h.append(li);
   }
@@ -838,9 +827,7 @@ function onDeath() {
   if (navigator.vibrate) navigator.vibrate(60);
   run.death_frame = player.f;
   run.distance = meters(player.x);
-  // o ranking vale a distância total (com os revives) mais o XP dos cristais
-  run.score = run.distance + run.xp;
-  track('crash', { touches: run.inputs.length, seconds: Math.round(player.f / 60), cave: DAY_NUM, distance: run.distance, xp: run.xp, coins: run.coins, phase: phaseIndex(player.x) + 1, revives: run.revives.length, attempt: store.plays + 1 });
+  track('crash', { touches: run.inputs.length, seconds: Math.round(player.f / 60), cave: DAY_NUM, distance: run.distance, coins: run.coins, estrelas: run.stars, quiques: run.bumps, phase: phaseIndex(player.x) + 1, revives: run.revives.length, attempt: store.plays + 1 });
   setTimeout(afterDeath, 650);
 }
 
@@ -858,7 +845,7 @@ function stopOffer() { clearTimeout(offerTimer); clearInterval(offerTick); offer
 function offerRevive() {
   stopOffer();
   const left = MAX_REVIVES - run.revives.length;
-  $('contDist').innerHTML = `${run.score}<small>pts</small>`;
+  $('contDist').innerHTML = `${run.distance}<small>m</small>`;
   $('contSub').textContent = left === 1 ? t('Última chance de continuar nesta corrida!') : t('Assista a um vídeo e continue de onde bateu');
   $('contLeft').textContent = t('Revives restantes: {l} de {n}', { l: left, n: MAX_REVIVES });
   const bar = $('contBar');
@@ -909,12 +896,6 @@ function standingAt(m) {
   return { others: c.others, below, ahead, pct: Math.round((100 * below) / c.others), few: c.others + 1 < FEW, who: c.who };
 }
 
-// Barra estilo Wordle: cada quadrado = 10% dos jogadores que você deixou para trás.
-function emojiBar(pct) {
-  const g = Math.max(0, Math.min(10, Math.floor((pct ?? 0) / 10)));
-  return '🟩'.repeat(g) + (g < 10 ? '💥' + '⬛'.repeat(9 - g) : '');
-}
-
 let lastShare = null;
 // distância contando até o valor final
 function countUp(el, d, unit = 'm') {
@@ -927,45 +908,29 @@ function countUp(el, d, unit = 'm') {
   };
   requestAnimationFrame(step);
 }
-// barra do resultado: 10 pedrinhas que acendem uma a uma
-function renderBar(pct) {
-  const box = $('overBar'); box.innerHTML = '';
-  if (pct === null || pct === undefined) return;
-  const g = Math.max(0, Math.min(10, Math.floor(pct / 10)));
-  for (let i = 0; i < 10; i++) {
-    const t = document.createElement('i');
-    t.className = i < g ? 'g' : i === g ? 'x' : 'e';
-    t.style.animationDelay = `${0.25 + i * 0.07}s`;
-    box.append(t);
-  }
-}
-function standingLine(st) {
-  if (!st) return { txt: '', pct: null };
-  if (st.few) return { txt: t('Você é o {pos} de {n} hoje', { pos: ordinal(st.ahead + 1), n: st.others + 1 }), pct: null, pos: st.ahead + 1, of: st.others + 1 };
-  return { txt: st.who === 'fantasmas' ? t('Passou {p}% dos fantasmas', { p: st.pct }) : t('Passou {p}% dos jogadores', { p: st.pct }), pct: st.pct, who: st.who };
+// quanto falta para a próxima estrela do dia (a distância é a desta corrida)
+function goalText(d, n) {
+  if (n >= STARS.length) return t('As 3 estrelas de hoje são suas!');
+  return t('Faltaram {m} m para a {n}ª estrela', { m: STARS[n] - d, n: n + 1 });
 }
 function showOver() {
-  const d = run.distance, sc = run.score ?? d;
-  const best = Math.max(store.best, sc);
+  const d = run.distance, best = Math.max(store.best, d), stars = starsOf(best);
   const sk = streakInfo(true).current;
   $('overDay').textContent = t('Caverna #{n}', { n: DAY_NUM });
   $('overStreak').textContent = sk >= 2 ? t('{n} dias seguidos', { n: sk }) : '';
   $('overStreak').style.display = sk >= 2 ? '' : 'none';
-  countUp($('overDist'), sc, 'pts');
-  $('overBreak').innerHTML = `${d} m <span class="xp">+ ${run.xp} XP</span>`;
+  countUp($('overDist'), d, 'm');
+  paintStars($('overStars'), stars);
+  $('overGoal').textContent = goalText(d, stars);
+  $('overWeek').textContent = '';
   paintCoins();
-  const apply = (line) => {
-    $('overPct').textContent = line.txt;
-    renderBar(line.pct);
-    lastShare = { d, sc, pct: line.pct, who: line.who, pos: line.pos, of: line.of, streak: sk };
-  };
-  apply(standingLine(standingAt(sc)));
+  lastShare = { d, stars, pos: 0, of: 0, streak: sk };
   $('overNote').textContent = run.revives.length ? tn(run.revives.length, 'Com {n} reviver', 'Com {n} revives') : '';
-  $('overBest').textContent = sc >= store.best && store.plays ? t('Novo recorde do dia!') : t('Recorde de hoje: {p} pts', { p: best });
-  $('overBest').classList.toggle('rec', sc >= store.best && !!store.plays);
+  $('overBest').textContent = d >= store.best && store.plays ? t('Novo recorde do dia!') : t('Recorde de hoje: {m} m', { m: best });
+  $('overBest').classList.toggle('rec', d >= store.best && !!store.plays);
   $('reviveBtn').textContent = t('▶ Reviver (vídeo) · restam {l}', { l: MAX_REVIVES - run.revives.length });
   $('reviveRow').style.display = canRevive() ? 'flex' : 'none';
-  mostrarConvite(sc);
+  mostrarConvite(d);
   mostrarPergunta();
   show('over');
   if (!run.ofertas) {   // uma vez por corrida
@@ -975,18 +940,13 @@ function showOver() {
   }
   if (net.online()) {
     const mine = run;
-    net.fetchStanding(DAY, GEN_VERSION, PID, sc, COUNTRY).then((r) => {
-      if (!r || run !== mine || state !== 'dead') return;
-      const others = Number(r.others), cOthers = Number(r.country_others);
-      if (COUNTRY && cOthers + 1 >= FEW) {
-        const p = Math.round((100 * Number(r.country_below)) / cOthers);
-        apply({ txt: t('Passou {p}% dos jogadores {flag}', { p, flag: flag(COUNTRY) }).trim(), pct: p, who: 'country' });
-      } else if (others > 0) {
-        apply(standingLine({ others, below: Number(r.below), ahead: Number(r.ahead), pct: Math.round((100 * Number(r.below)) / others), few: others + 1 < FEW, who: 'jogadores' }));
-      } else {
-        apply({ txt: t('Você é o primeiro fantasma de hoje!'), pct: null, pos: 1, of: 1 });
-      }
-    }).catch(() => {});
+    net.fetchWeekStanding(DAY, PID, d).then((r) => {
+      if (!r || run !== mine || state !== 'dead' || run.distance !== d) return;
+      const pos = Number(r.pos), of = Number(r.total);
+      Object.assign(lastShare, { pos, of });
+      $('overWeek').innerHTML = pos === 1 ? t('Você é o <b>1º</b> da semana!')
+        : t('Você está em <b>{pos}</b> na semana. Faltam {m} m para subir.', { pos: ordinal(pos), m: r.ahead - r.best + 1 });
+    }).catch((e) => console.warn('posição na semana', e));
   }
   if (run.revives.length && !canRevive()) finalizeRun();
 }
@@ -1199,11 +1159,12 @@ function finalizeRun() {
   if (run.finalized) return run.submitP || Promise.resolve();
   run.finalized = true;
   store.plays++;
-  const sc = run.score ?? run.distance;
-  track('run_end', { seconds: Math.round(run.death_frame / 60), phase: phaseIndex(player.x) + 1, touches: run.inputs.length, powers: run.powers, dias: diasDeJogo(), cave: DAY_NUM, distance: run.distance, xp: run.xp, coins: run.coins, score: sc, revives: run.revives.length, attempt: store.plays, record: sc > store.best ? 1 : 0, skin: run.skin });
+  const sc = run.distance;
+  track('run_end', { seconds: Math.round(run.death_frame / 60), phase: phaseIndex(player.x) + 1, touches: run.inputs.length, powers: run.powers, dias: diasDeJogo(), cave: DAY_NUM, distance: run.distance, coins: run.coins, estrelas: run.stars, quiques: run.bumps, revives: run.revives.length, attempt: store.plays, record: sc > store.best ? 1 : 0, skin: run.skin });
   store.best = Math.max(store.best, sc);
+  if (guia && sc >= STARS[0]) { guia = false; localStorage.setItem('fdd:guia', DAY); }
   addCoins(run.coins);
-  const rec = { inputs: run.inputs, revives: run.revives, death_frame: run.death_frame, distance: run.distance, xp: run.xp, skin: run.skin };
+  const rec = { inputs: run.inputs, revives: run.revives, death_frame: run.death_frame, distance: run.distance, skin: run.skin };
   store.runs.push(rec);
   if (store.runs.length > 5) store.runs.shift();
   saveStore();
@@ -1231,6 +1192,8 @@ async function submitRunServer(r, rec) {
         || (await net.submitRun(DAY, GEN_VERSION, { ...rec, coins: r.coins }, COUNTRY, PID));
       if (res.credited !== r.coins) console.warn('moedas conferidas', res.credited, 'no aparelho', r.coins);
       r.serverId = res.run;
+      // quem ainda não escolheu apelido entra no ranking com o nome provisório que o servidor criou
+      if (res.nick && !nick) { nick = res.nick; localStorage.setItem('fdd:nick', nick); syncStyle(); }
       // o saldo do servidor já tem as moedas desta corrida; o dobro (se houver) vai em seguida
       setCoins(res.coins + (r.coinsX2 && !r.doubleSent ? r.coins : 0));
       if (r.coinsX2) await sendDouble(r);
@@ -1332,9 +1295,8 @@ function share() {
   $('reviveRow').style.display = 'none';
   const url = CONFIG.shareUrl || location.origin + location.pathname;
   const L = lastShare;
-  const lines = [CAPI ? `CapiWisp! #${DAY_NUM} 🦫` : `Wisp! #${DAY_NUM} 👻`, t('Fiz {p} pontos ({d} m + {x} XP)', { p: L.sc, d: L.d, x: L.sc - L.d })];
-  if (L.pct !== null && L.pct !== undefined) lines.push((L.who === 'country' ? t('Passei {p}% dos jogadores {flag}', { p: L.pct, flag: flag(COUNTRY) }) : L.who === 'fantasmas' ? t('Passei {p}% dos fantasmas', { p: L.pct }) : t('Passei {p}% dos jogadores', { p: L.pct })).trim(), emojiBar(L.pct));
-  else if (L.pos) lines.push(t('Fiquei em {pos} de {n} hoje', { pos: ordinal(L.pos), n: L.of }));
+  const lines = [CAPI ? `CapiWisp! #${DAY_NUM} 🦫` : `Wisp! #${DAY_NUM} 👻`, `${t('Nadei {m} m', { m: L.d })} ${'⭐'.repeat(L.stars)}`.trim()];
+  if (L.pos) lines.push(t('Estou em {pos} na semana', { pos: ordinal(L.pos) }));
   if (L.streak >= 2) lines.push(`🔥 ${t('{n} dias seguidos', { n: L.streak })}`);
   lines.push(url);
   const text = lines.join('\n');
@@ -1377,6 +1339,7 @@ function tick() {
   if (run.slow > 0) run.slow--;
   if (run.mag > 0) run.mag--;
   if (player.ev) gotPower(player.ev);
+  if (player.bump) quicou(player.bump);
   { const p = trail.length >= TRAIL_N ? trail.shift() : {}; p.x = player.x; p.y = player.y; trail.push(p); }
   if (player.f % 3 === 0) spark(player.x - R, player.y + (Math.random() - 0.5) * R, ghostColor(skin, frameT, 10));
   collectItems();
@@ -1394,8 +1357,19 @@ function tick() {
     }
   }
   // marcos: a cada 100 m, a cada fase e ao passar o recorde
-  const m = meters(player.x), sc = m + run.xp;
-  if (m >= lastMeter + 100) { lastMeter = m - (m % 100); banners.push({ kind: 'meter', text: `${lastMeter} m`, t: 0 }); sfx('meter'); }
+  const m = meters(player.x), sc = m;
+  if (m >= lastMeter + 100) {
+    lastMeter = m - (m % 100);
+    if (lastMeter === PROT_M) { banners.push({ kind: 'meter', text: t('Agora é pra valer!'), t: 0 }); sfx('meter'); }
+    else if (!STARS.includes(lastMeter)) { banners.push({ kind: 'meter', text: `${lastMeter} m`, t: 0 }); sfx('meter'); }
+  }
+  if (m >= STARS[run.stars]) {
+    run.stars++;
+    const nova = run.stars > starsOf(store.best), fim = run.stars === STARS.length;
+    banners.push({ kind: 'star', n: run.stars, text: fim ? t('Chegada!') : t('{n}ª estrela!', { n: run.stars }), sub: fim ? t('Siga nadando pelo ranking') : t('Próxima em {m} m', { m: STARS[run.stars] }), t: 0 });
+    if (nova) { confetti(player.x, player.y); track('estrela', { n: run.stars, distance: m }); if (fim) marco('chegada_1'); }
+    sfx('record');
+  }
   const ph = phaseIndex(player.x);
   if (ph > curPhase) { curPhase = ph; banners.push({ kind: 'phase', text: t('Fase {n}', { n: ph + 1 }), sub: t(phaseOf(ph).name) + (cave.v >= 2 ? ' · ' + t(CAPI ? LAGOA_STYLES[cave.styleAt(player.x).id] || '' : cave.styleAt(player.x).name) : ''), t: 0 }); sfx('phase'); track('phase_reach', { phase: ph + 1, revives: run.revives.length }); if (ph + 1 >= 5) marco('fase_5'); if (ph + 1 >= 10) marco('fase_10'); }
   if (!recordShown && store.best >= 20 && sc > store.best) {
@@ -1432,9 +1406,9 @@ function collectItems() {
     // com o ímã, o item voa até o jogador antes de estourar
     if (run.mag > 0 && dx * dx + dy * dy > (R + ITEM_R) ** 2) particles.push({ kind: 'fly', item: it.kind, x: it.x, y: it.y, life: 14, max: 14, alpha: 1 });
     if (it.kind === 'xp') {
-      run.xp += ITEM_XP;
+      run.coins += GEM_COINS;
       burst(it.x, it.y, '#e08cff', 14, 3, 0.9);
-      pops.push({ x: it.x, y: it.y, text: `+${ITEM_XP} XP`, color: '#f0b3ff', t: 0 });
+      pops.push({ x: it.x, y: it.y, text: `+${GEM_COINS}`, color: '#ffe28a', t: 0 });
       sfx('gem');
     } else {
       run.coins++;
@@ -1442,6 +1416,14 @@ function collectItems() {
       sfx('coin', 40);
     }
   }
+}
+
+// encostou na margem (1) ou num obstáculo (2) no trecho protegido
+function quicou(tipo) {
+  run.bumps++;
+  burst(player.x, player.y, '#dff8ff', tipo === 2 ? 14 : 6, 2.6, 0.8);
+  if (tipo === 2) shake = Math.max(shake, 5);
+  sfx('bump', 70);
 }
 
 // rastro dos fantasmas dos líderes (últimas posições)
@@ -1664,6 +1646,17 @@ function render() {
     ctx.beginPath(); ctx.moveTo(x, cave.topAt(x)); ctx.lineTo(x, cave.botAt(x)); ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'butt';
     labels[nMarcas++] = m;
   }
+  // chegada do dia (3ª estrela): faixa quadriculada de margem a margem
+  { const x = START_X + STARS[2] * 20;
+    if (x > camX - 30 && x < camX + vw + 30) {
+      ctx.globalAlpha = 0.85;
+      for (let y = cave.topAt(x), i = 0; y < cave.botAt(x); y += 12, i++) {
+        const h = Math.min(12, cave.botAt(x) - y);
+        ctx.fillStyle = i % 2 ? '#fff' : '#1a1230'; ctx.fillRect(x - 12, y, 12, h);
+        ctx.fillStyle = i % 2 ? '#1a1230' : '#fff'; ctx.fillRect(x, y, 12, h);
+      }
+      ctx.globalAlpha = 1;
+    } }
 
   // obstáculos
   for (let k = cave.firstObsFrom(camX - 40); k < cave.obs.length; k++) {
@@ -1707,7 +1700,7 @@ function render() {
       if (g.dead || g.gone || (!showcase && !g.show)) continue;
       if (g.r.x < camX - 40 || g.r.x > camX + vw + 40) continue;
       if (g.rec.nick) {
-        // líder da temporada: mais visível e com o rastro dele
+        // líder da semana: mais visível e com o rastro dele
         ctx.globalAlpha = (showcase ? 0.75 : 0.5) * gFade;
         if (g.hist) drawTrail(ctx, g.hist, g.rec.trail || 'luz', ghostColor(g.rec.skin, frameT), frameT, 0.82);
         ctx.globalAlpha = (showcase ? 0.8 : 0.55) * gFade;
@@ -1735,6 +1728,15 @@ function render() {
       g.fillStyle = gr; g.beginPath(); g.arc(0, 0, R * 3.4, 0, 7); g.fill();
     });
     ctx.drawImage(halo, player.x - R * 3.5, player.y - R * 3.5, R * 7, R * 7);
+    // bolha do trecho protegido: pisca nos últimos metros
+    if (player.isProtected() && (state === 'playing' || state === 'armed')) {
+      const falta = PROT_M - meters(player.x);
+      if (falta > 20 || Math.floor(frameT / 6) % 2) {
+        const rb = R * 2.1 + Math.sin(frameT / 10) * 1.2;
+        ctx.fillStyle = 'rgba(190,240,255,.2)'; ctx.strokeStyle = 'rgba(235,252,255,.9)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(player.x, player.y, rb, 0, 7); ctx.fill(); ctx.stroke();
+      }
+    }
     const blink = player.inv > 0 && Math.floor(frameT / 4) % 2;
     if (!blink) drawWisp(player.x, player.y, col, player.vy, true, mk, frameT);
   }
@@ -1771,6 +1773,13 @@ function render() {
     const m = labels[i], x = START_X + m * 20, yy = cave.botAt(x) - 12;
     ctx.fillText(textoM(m), telaX(x, yy), VERT ? telaY(x, yy) - 6 : telaY(x, yy));
   }
+  // estrelas no caminho, sempre de pé, junto da margem
+  if (!showcase) for (let i = 0; i < STARS.length; i++) {
+    const x = START_X + STARS[i] * 20;
+    if (x < camX - 20 || x > camX + vw + 20) continue;
+    const y = cave.topAt(x) + 30;
+    drawStar(telaX(x, y), telaY(x, y), 15, i < run.stars);
+  }
   for (let i = 0; i < pops.length; i++) pops[i].t += dF;
   enxuga(pops, popVivo);
   for (let i = 0; i < pops.length; i++) {
@@ -1781,7 +1790,7 @@ function render() {
     ctx.fillStyle = p.color; ctx.fillText(p.text, px, py - 18 - p.t * 0.8);
   }
   ctx.globalAlpha = 1;
-  // nomes dos líderes da temporada sobre os fantasmas deles
+  // nomes dos líderes da semana sobre os fantasmas deles
   // (a lista dos que têm nome, do 1º para baixo, é refeita de vez em quando, não a cada quadro)
   if (gFade > 0) {
     if (!gl.comNome || frameT - gl.comNomeT > 30 || frameT < gl.comNomeT) {
@@ -1818,12 +1827,7 @@ function render() {
     hudPower(cw / 2, top + 118);
   }
   drawBanners(top);
-  if (state === 'armed') {
-    ctx.textAlign = 'center';
-    ctx.globalAlpha = 0.65 + 0.35 * Math.abs(Math.sin(frameT / 20));
-    hudText(VERT ? t('Segure para ir à direita') : t('Segure para voar'), cw / 2, VERT ? ch * 0.7 + 80 : ch / 2 + 86, 26);
-    ctx.globalAlpha = 1;
-  }
+  if (state === 'armed' || (guia && state === 'playing' && player.isProtected())) drawGuia(offY + H * s);
   if (state === 'countdown') {
     const n = Math.ceil(countdownT / 30), f = (countdownT % 30) / 30;
     ctx.textAlign = 'center';
@@ -1832,8 +1836,39 @@ function render() {
   }
 }
 
-// placar do alto: metros, posição, XP e moedas
-const hudSub = { live: undefined, vivos: -2, txt: '' }, hudXp = { n: -1, txt: '' }, hudMoedas = { n: -1, txt: '' };
+// guia da largada: as duas ações, com a que o dedo está fazendo acesa
+const F_GUIA = `19px ${DISPLAY}`;
+function drawGuia(baseY) {
+  const linhas = VERT ? [t('Segure para ir à direita'), t('Solte para ir à esquerda')] : [t('Segure para subir'), t('Solte para descer')];
+  const armado = state === 'armed', ativa = armado ? Math.floor(frameT / 55) % 2 : input.down ? 0 : 1;
+  const falta = PROT_M - meters(player.x);
+  ctx.font = F_GUIA; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+  const w = Math.min(cw - 24, Math.max(ctx.measureText(linhas[0]).width, ctx.measureText(linhas[1]).width) + 58), h = 36;
+  // de lado cabe pouco: as duas ficam lado a lado, embaixo
+  const lado = !VERT && ch < 520, y0 = lado ? ch - 50 : VERT ? ch - 128 : Math.min(baseY + 28, ch - 104);
+  for (let i = 0; i < 2; i++) {
+    const on = i === ativa, x = lado ? cw / 2 + (i ? 1 : -1) * (w / 2 + 6) : cw / 2, y = lado ? y0 : y0 + i * (h + 8);
+    ctx.globalAlpha = (on ? 1 : 0.55) * Math.min(1, falta / 10);
+    ctx.fillStyle = '#1a1230'; ctx.beginPath(); ctx.roundRect(x - w / 2 - 3, y - 3, w + 6, h + 8, 20); ctx.fill();
+    ctx.fillStyle = on ? '#ffd34d' : '#4a3a6e'; ctx.beginPath(); ctx.roundRect(x - w / 2, y, w, h, 17); ctx.fill();
+    ctx.fillStyle = on ? '#2a1a00' : '#fff';
+    ctx.fillText(linhas[i], x + 11, y + 25);
+    // seta para onde a capi vai (em pé: direita e esquerda)
+    ctx.save(); ctx.translate(x - w / 2 + 22, y + h / 2); ctx.rotate((VERT ? [1, -1][i] : [0, 2][i]) * Math.PI / 2);
+    ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(8, 6); ctx.lineTo(-8, 6); ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawStar(x, y, r, cheia) {
+  ctx.beginPath();
+  for (let j = 0; j < 10; j++) { const a = -Math.PI / 2 + (j * Math.PI) / 5, q = j % 2 ? r * 0.48 : r; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+  ctx.closePath(); ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#1a1230'; ctx.lineWidth = 5; ctx.stroke();
+  ctx.fillStyle = cheia ? '#ffd34d' : 'rgba(255,255,255,.85)'; ctx.fill();
+}
+
+// placar do alto: metros, próxima estrela (ou posição) e moedas
+const hudSub = { live: undefined, vivos: -2, txt: '' }, hudMeta = { m: -1, txt: '' }, hudMoedas = { n: -1, txt: '' };
 function drawHud(top) {
   const g = ctx;
   g.textAlign = 'center';
@@ -1848,29 +1883,25 @@ function drawHud(top) {
     else if (live) hudSub.txt = t(gh ? 'À frente de {p}% dos fantasmas' : 'À frente de {p}% dos jogadores', { p: live.pct });
     else hudSub.txt = t('{n} fantasmas no ar', { n: vivos });
   }
-  const sub = hudSub.txt;
+  // até a chegada, o que vale é a próxima estrela
+  const falta = run.stars < STARS.length ? STARS[run.stars] - meters(player.x) : 0;
+  if (falta > 0 && hudMeta.m !== falta) { hudMeta.m = falta; hudMeta.txt = t('{n}ª estrela em {m} m', { n: run.stars + 1, m: falta }); }
+  const sub = falta > 0 ? hudMeta.txt : hudSub.txt;
   g.font = F_SUB; g.lineJoin = 'round';
   g.strokeStyle = 'rgba(20,12,38,.85)'; g.lineWidth = 4; g.strokeText(sub, cw / 2, top + 69);
-  g.fillStyle = live && !live.few ? '#b8ffdc' : 'rgba(255,255,255,.85)';
+  g.fillStyle = falta > 0 ? '#ffe28a' : live && !live.few ? '#b8ffdc' : 'rgba(255,255,255,.85)';
   g.fillText(sub, cw / 2, top + 69);
   hudCounts(cw / 2, top + 94, g);
 }
-// contadores da corrida: cristal + XP e moeda + moedas
+// moedas da corrida
 function hudCounts(cx, y, g) {
-  if (hudXp.n !== run.xp) { hudXp.n = run.xp; hudXp.txt = `${run.xp} XP`; }
   if (hudMoedas.n !== run.coins) { hudMoedas.n = run.coins; hudMoedas.txt = String(run.coins); }
-  const a = hudXp.txt, b = hudMoedas.txt;
+  const b = hudMoedas.txt;
   g.font = F_CONTA; g.lineJoin = 'round';
-  const wa = g.measureText(a).width, wb = g.measureText(b).width;
-  const w = 18 + wa + 22 + 18 + wb;
-  let x = cx - w / 2;
-  g.save(); g.translate(x + 7, y - 6); drawGem(0, 0, 0.62, 0, false, g); g.restore();
-  x += 18; g.textAlign = 'left';
-  g.strokeStyle = '#1a1230'; g.lineWidth = 4; g.strokeText(a, x, y); g.fillStyle = '#f3c4ff'; g.fillText(a, x, y);
-  x += wa + 22;
+  let x = cx - (18 + g.measureText(b).width) / 2;
   g.save(); g.translate(x + 7, y - 6); drawCoin(0, 0, 1, 0.9, g); g.restore();
-  x += 18;
-  g.strokeText(b, x, y); g.fillStyle = '#ffe28a'; g.fillText(b, x, y);
+  x += 18; g.textAlign = 'left';
+  g.strokeStyle = '#1a1230'; g.lineWidth = 4; g.strokeText(b, x, y); g.fillStyle = '#ffe28a'; g.fillText(b, x, y);
 }
 // o nome cabe em (lx, yy) sem encostar nos que já foram postos neste quadro?
 function livre(lx, yy, w) {
@@ -1902,7 +1933,7 @@ function etiqueta(g) {
   etiquetas.set(g.rec, e);
   return e;
 }
-// cristal de XP: as águas vão do azul ao verde, ao laranja e ao roxo, então ele não depende só da cor:
+// cristal (vale moedas): as águas vão do azul ao verde, ao laranja e ao roxo, então ele não depende só da cor:
 // violeta vivo, contorno branco grosso, borda escura por fora e um brilho que pulsa
 const GEM_W = 48;
 function drawGem(x, y, k = 1, pulso = 0, vert = VERT, ctx = mainCtx) {   // vert: o desenho está com o mundo girado
@@ -1971,9 +2002,9 @@ function drawBanners(top) {
       ctx.strokeText(b.text, 0, 0); ctx.fillText(b.text, 0, 0);
     } else {
       ctx.translate(cw / 2, (VERT ? ch * 0.42 : ch * 0.3) + (b.kind === 'power' ? 78 : 0)); ctx.scale(pop, pop);
-      const col = b.kind === 'record' ? '#ffd34d' : b.kind === 'power' ? b.color : '#fff';
+      const ouro = b.kind === 'record' || b.kind === 'star', col = ouro ? '#ffd34d' : b.kind === 'power' ? b.color : '#fff';
       ctx.font = F_FAIXAO; ctx.lineJoin = 'round';
-      ctx.fillStyle = b.kind === 'record' ? '#d9a514' : b.kind === 'power' ? '#1a1230' : '#4f37c4'; ctx.fillText(b.text, 0, 4);
+      ctx.fillStyle = ouro ? '#d9a514' : b.kind === 'power' ? '#1a1230' : '#4f37c4'; ctx.fillText(b.text, 0, 4);
       ctx.strokeStyle = '#1a1230'; ctx.lineWidth = 7; ctx.strokeText(b.text, 0, 0);
       ctx.fillStyle = col; ctx.fillText(b.text, 0, 0);
       if (b.sub) { ctx.font = F_FAIXA_SUB; ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillText(b.sub, 0, 30); }
@@ -2367,14 +2398,6 @@ document.querySelectorAll('[data-back]').forEach((b) => { b.onclick = back; });
 document.querySelectorAll('#periodTabs .tab').forEach((b) => {
   b.onclick = () => { rankPeriod = b.dataset.period; track('rank_tab', { period: rankPeriod }); loadRank(); };
 });
-document.querySelectorAll('.tab[data-scope]').forEach((t) => {
-  t.onclick = () => {
-    rankScope = t.dataset.scope;
-    document.querySelectorAll('.tab[data-scope]').forEach((x) => x.classList.toggle('on', x === t));
-    loadRank();
-  };
-});
-
 const walletReady = syncWallet();
 renderSkins();
 setTimeout(checkPrizes, 2500);

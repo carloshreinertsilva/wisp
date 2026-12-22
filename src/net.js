@@ -48,24 +48,6 @@ export function setNick(player, nick) {
   return rpc('set_nick', { p_player: player, p_nick: nick });
 }
 
-// [{pos, nick, distance, skin, country, me}]
-export function fetchTop(day, version, player, country, limit = 50) {
-  return rpc('day_top', { p_day: day, p_version: version, p_player: player, p_country: country, p_limit: limit });
-}
-
-// {total, below, country_total, country_below}
-export async function fetchRank(day, version, distance, country) {
-  const rows = await rpc('day_rank', { p_day: day, p_version: version, p_distance: distance, p_country: country });
-  return Array.isArray(rows) ? rows[0] : rows;
-}
-
-// Onde a corrida (score = metros até a 1ª batida) fica contra a melhor marca de cada outro jogador do dia.
-// {others, below, ahead, country_others, country_below}
-export async function fetchStanding(day, version, player, score, country) {
-  const rows = await rpc('day_standing', { p_day: day, p_version: version, p_player: player, p_score: score, p_country: country });
-  return Array.isArray(rows) ? rows[0] : rows;
-}
-
 // Melhores marcas dos outros jogadores do dia, em ordem (ou amostra delas): {others, scores}
 export async function fetchCurve(day, version, player) {
   const rows = await rpc('day_curve', { p_day: day, p_version: version, p_player: player });
@@ -73,40 +55,32 @@ export async function fetchCurve(day, version, player) {
   return { others: Number(r?.others || 0), scores: r?.scores || [] };
 }
 
+// ---------- ranking simples (migração 011) ----------
+// week = um dia da semana desejada, ou null para o geral: [{pos, nick, distance, day, skin, me, name_color, badge}]
+export function fetchRanking(week, player, limit = 50) {
+  return rpc('rank_distance', { p_week: week, p_player: player, p_limit: limit });
+}
+// onde esta distância deixa o jogador na semana: {pos, total, best, ahead (distância de quem está logo à frente)}
+export async function fetchWeekStanding(day, player, distance) {
+  const rows = await rpc('week_standing', { p_day: day, p_player: player, p_distance: distance });
+  return Array.isArray(rows) ? rows[0] : rows;
+}
+
 // ---------- temporadas (migração 007) ----------
-// Semana / temporada: [{pos, nick, pts, days, skin, me}]
-export function fetchWeek(day, player, limit = 50) {
-  return rpc('week_top', { p_day: day, p_player: player, p_limit: limit });
-}
-export function fetchSeason(day, player, limit = 50) {
-  return rpc('season_top', { p_day: day, p_player: player, p_limit: limit });
-}
-// Recordes de todos os tempos: [{pos, nick, score, day, skin, me}]
-export function fetchRecords(player, limit = 50) {
-  return rpc('record_top', { p_player: player, p_limit: limit });
-}
 // Temporadas encerradas em que o jogador ficou no pódio: [{season: 'AAAA-MM-01', pos}]
 export function fetchPodium(player) {
   return rpc('season_podium', { p_player: player });
 }
 
 // ---------- líderes e estilo (migração 008) ----------
-// Melhor corrida de hoje dos 10 primeiros da temporada, com apelido e estilo
+// Melhor corrida de hoje dos 10 primeiros da semana, com apelido e estilo
 export async function fetchLeaderGhosts(day, version) {
-  const rows = await rpc('leader_ghosts', { p_day: day, p_version: version });
+  const rows = await rpc('week_leader_ghosts', { p_day: day, p_version: version });
   return rows.map((r) => ({
     inputs: r.inputs, revives: r.revives || [], death_frame: r.death_frame,
     distance: r.distance, skin: r.skin, survived: false,
-    nick: r.nick, seasonPos: Number(r.season_pos), trail: r.trail, nameColor: r.name_color, badge: r.badge,
+    nick: r.nick, seasonPos: Number(r.pos), trail: r.trail, nameColor: r.name_color, badge: r.badge,
   }));
-}
-// ranking do dia com cor do nome, emblema e posição na temporada (cai no antigo se o servidor não tiver)
-export async function fetchTopStyled(day, version, player, country, limit = 50) {
-  try { return await rpc('day_top_style', { p_day: day, p_version: version, p_player: player, p_country: country, p_limit: limit }); }
-  catch (e) {
-    if (/function|schema cache/i.test(e.message)) return fetchTop(day, version, player, country, limit);
-    throw e;
-  }
 }
 export function setStyle(player, trail, color, badge) {
   return rpc('set_style', { p_player: player, p_trail: trail, p_color: color, p_badge: badge });

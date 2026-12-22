@@ -1,6 +1,6 @@
 // Confere que uma partida jogada de verdade no jogo (laço, desenho e tudo) continua sendo reproduzida
 // igualzinha pela simulação: joga com um piloto, bate, e passa o registro (toques e quadro da batida)
-// pelo verifyRun de src/verify.js, o mesmo que o servidor usa. Metros, XP e moedas têm de bater.
+// pelo verifyRun de src/verify.js, o mesmo que o servidor usa. Metros e moedas têm de bater.
 // Rode depois de mexer no laço ou no desenho (src/main.js, src/lagoa.js): o desenho adianta as posições
 // entre um passo e outro e tem de devolvê-las; se não devolver, os filhotes deixam de reproduzir.
 //   node scripts/test-replay.mjs --chrome "C:/caminho/chrome.exe" [--url http://localhost:8811/?debug] [--cpu 4] [--partidas 3] [--dia 2026-12-10]
@@ -55,11 +55,11 @@ try {
     await ate(`__fdd.state === 'dead'`);
     const r = JSON.parse(await js(`(async () => {
       const { verifyRun } = await import('/src/verify.js'); const run = __fdd.run;
-      return JSON.stringify({ run: { distance: run.distance, xp: run.xp, coins: run.coins, death_frame: run.death_frame, toques: run.inputs.length }, v: verifyRun('${dia}', { inputs: run.inputs, revives: run.revives, death_frame: run.death_frame }) });
+      return JSON.stringify({ run: { distance: run.distance, coins: run.coins, death_frame: run.death_frame, toques: run.inputs.length }, v: verifyRun('${dia}', { inputs: run.inputs, revives: run.revives, death_frame: run.death_frame }) });
     })()`));
     console.log(`partida ${i + 1}:`, JSON.stringify(r.run), '->', JSON.stringify(r.v));
     assert.equal(r.v.ok, true, 'a simulação não reproduz a partida: ' + r.v.why);
-    assert.equal(r.v.distance, r.run.distance, 'metros'); assert.equal(r.v.xp, r.run.xp, 'XP'); assert.equal(r.v.coins, r.run.coins, 'moedas');
+    assert.equal(r.v.distance, r.run.distance, 'metros'); assert.equal(r.v.xp, 0, 'sem XP'); assert.equal(r.v.coins, r.run.coins, 'moedas');
     assert.equal(r.v.frames, r.run.death_frame, 'quadros');
     await ate(`document.querySelector('#cont.on, #over.on')`);
     if (await js(`!!document.querySelector('#cont.on')`)) await js(`document.getElementById('contNo').click()`);

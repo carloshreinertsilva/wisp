@@ -57,6 +57,7 @@ const SOUNDS = {
   tap: () => tone(330, 560, 0.08, { vol: 0.035, type: 'triangle' }),
   click: () => { tone(900, 600, 0.06, { vol: 0.06, type: 'triangle' }); },
   play: () => { tone(392, 784, 0.18, { vol: 0.09, type: 'triangle' }); tone(587, 1175, 0.22, { vol: 0.06, at: 0.06 }); },
+  bump: () => tone(260, 420, 0.12, { vol: 0.07, type: 'sine' }),
   crash: () => { noise(0.45, { vol: 0.5, freq: 1600 }); tone(150, 38, 0.4, { vol: 0.3 }); },
   ghost: () => tone(1400, 2200, 0.07, { vol: 0.012 }),
   meter: () => { tone(880, 880, 0.12, { vol: 0.05 }); tone(1320, 1320, 0.18, { vol: 0.04, at: 0.07 }); },
