@@ -1,8 +1,8 @@
 // Testa a versão CrazyGames (dist/crazygames) dentro de um iframe de outra origem, como no portal, com um SDK de mentira.
 //   node scripts/build-crazygames.mjs   e   node scripts/test-portal.mjs [pasta para as capturas]
 //   CHROME=caminho do Edge: roda nele. SDK=real: usa o SDK de verdade (precisa de internet).
-import { spawn } from 'node:child_process'; import { createServer } from 'node:http'; import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join, extname } from 'node:path';
-import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process'; import { createServer } from 'node:http'; import { writeFileSync, readFileSync } from 'node:fs'; import { join, extname } from 'node:path';
+import assert from 'node:assert/strict'; import { criarPerfil, vigiar, fechar } from './navegador-teste.mjs';
 // as três partes (telas, casos difíceis, anúncios) não dependem uma da outra: rodam ao mesmo tempo
 const parte = Number(process.env.PARTE || 0);
 if (!parte) {
@@ -31,7 +31,8 @@ const servidor = createServer((q, r) => {
 }).listen(SITE);
 // sobrou navegador de uma rodada interrompida? melhor parar do que testar com os dados dele
 assert.equal(await fetch(`http://127.0.0.1:${CDP}/json/version`).then(() => 'ocupada', () => 'livre'), 'livre', `porta ${CDP}: feche o navegador do teste anterior`);
-const chrome = spawn(process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', `--remote-debugging-port=${CDP}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'wisp-portal-'))}`, '--no-first-run', '--mute-audio', '--disable-site-isolation-trials', '--disable-features=IsolateOrigins,site-per-process', 'about:blank'], { stdio: 'ignore' });
+const perfil = criarPerfil('wisp-portal-'); vigiar(perfil);
+spawn(process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', `--remote-debugging-port=${CDP}`, `--user-data-dir=${perfil}`, '--no-first-run', '--mute-audio', '--disable-site-isolation-trials', '--disable-features=IsolateOrigins,site-per-process', 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let alvo; for (let i = 0; i < 60 && !alvo; i++) { try { alvo = await (await fetch(`http://127.0.0.1:${CDP}/json/new?about:blank`, { method: 'PUT' })).json(); } catch { await sleep(200); } }
 const ws = new WebSocket(alvo.webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; });
@@ -115,4 +116,4 @@ try {
     await js('__mudo(true)'); assert.deepEqual(erros, []);
   }
   console.log(`parte ${parte} ok`);
-} finally { chrome.kill(); servidor.close(); ws.close(); }
+} finally { ws.close(); servidor.close(); fechar(perfil); }
