@@ -5,6 +5,7 @@
 // A lista de eventos e o que cada um responde: docs/estatisticas.md
 // Nunca pode travar o jogo: toda falha é engolida.
 import { CONFIG } from '../config.js';
+import { PORTAL } from './portal.js';
 
 const Cap = window.Capacitor;
 const native = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
@@ -12,7 +13,7 @@ const FA = native ? Cap.Plugins.FirebaseAnalytics : null;
 const params = new URLSearchParams(location.search);
 const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !native;
 // ?debug (testes automáticos) e o servidor local não contam; ?analytics força ligar para testar.
-const off = !params.has('analytics') && (params.has('debug') || local);
+const off = !!PORTAL || !params.has('analytics') && (params.has('debug') || local);
 
 let web = null; // função gtag no site
 const queue = []; // eventos antes do plugin/gtag ficar pronto

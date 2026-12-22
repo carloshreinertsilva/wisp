@@ -3,6 +3,7 @@
 // depois no português. Marcadores {nome} recebem os valores de args.
 import { en } from './i18n/en.js';
 import { es } from './i18n/es.js';
+import { PORTAL } from './portal.js';
 
 export const LANGS = [['pt', 'Português'], ['en', 'English'], ['es', 'Español']];
 const KEY = 'fdd:lang';
@@ -14,7 +15,8 @@ function detect() {
   if (valid(q)) return q;
   const saved = localStorage.getItem(KEY);
   if (valid(saved)) return saved;
-  const dev = String((navigator.languages && navigator.languages[0]) || navigator.language || 'en').toLowerCase().slice(0, 2);
+  // no portal vale o idioma que ele informa; sem isso, inglês
+  const dev = String(PORTAL ? PORTAL.locale || 'en' : (navigator.languages && navigator.languages[0]) || navigator.language || 'en').toLowerCase().slice(0, 2);
   return dev === 'pt' ? 'pt' : dev === 'es' ? 'es' : 'en';
 }
 

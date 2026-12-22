@@ -7,6 +7,7 @@ import {
 import * as net from './net.js';
 import { MAG_F, MAG_REACH } from './verify.js';
 import * as ads from './ads.js';
+import { PORTAL, carregou } from './portal.js';
 import { criarCompras, PRODUTO } from './compras.js';
 import { initAnalytics, track, screen, setProps, trocarEquipe } from './analytics.js';
 import { planejar, perguntar, entregues } from './lembretes.js';
@@ -41,7 +42,7 @@ const DRAW_GHOSTS = 40, MENU_GHOSTS = 30, MAX_PARTICLES = 350;
 // os fantasmas largam um pouco depois do jogador: passam pelos mesmos pontos ~0,3 s atrás,
 // então nunca ficam lado a lado com ele (e continuam batendo exatamente nos obstáculos)
 const GHOST_LAG = 18;
-if (params.has('anuncios')) CONFIG.adsDemo = true;
+if (params.has('anuncios') && !PORTAL) CONFIG.adsDemo = true;
 function todayKey() {
   if (/^\d{4}-\d{2}-\d{2}$/.test(params.get('dia') || '')) return params.get('dia');
   return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -364,17 +365,23 @@ const assentar = () => new Promise((ok) => {
   setTimeout(ok, 900);   // app em segundo plano: sem quadros, segue assim mesmo
 });
 function hideLoading() {
+  carregou();
   const l = $('loading'); if (!l) return;
   l.classList.add('done');
   setTimeout(() => l.remove(), 700);
 }
+// versão de portal: só lê os filhotes do dia, e não espera mais que 3 s por eles (os bots completam)
+const filhotesDoPortal = () => Promise.race([
+  net.fetchGhosts(DAY, GEN_VERSION, CONFIG.ghostLimit).catch((e) => { console.warn('Falha ao buscar fantasmas', e); return []; }),
+  new Promise((ok) => setTimeout(ok, 3000, [])),
+]);
 async function load() {
   $('dayLabel').textContent = `${t('Caverna #{n}', { n: DAY_NUM })} · ${fmtDay(DAY)}`;
   // líderes da semana: a melhor corrida de hoje de cada um, sempre na caverna e com nome
   const [real, leaders] = net.online() ? await Promise.all([
     net.fetchGhosts(DAY, GEN_VERSION, CONFIG.ghostLimit).catch((e) => { console.warn('Falha ao buscar fantasmas', e); return []; }),
     net.fetchLeaderGhosts(DAY, GEN_VERSION).catch((e) => { console.warn('Sem fantasmas dos líderes', e); return []; }),
-  ]) : [[], []];
+  ]) : [PORTAL ? await filhotesDoPortal() : [], []];
   const lk = (r) => `${r.death_frame}:${r.inputs.length}:${r.distance}`, lset = new Set(leaders.map(lk));
   pool = real.filter((r) => !lset.has(lk(r)));
   // Modo demo (ou dia com poucos jogadores): completa com bots, que nunca entram no ranking online.
@@ -389,7 +396,8 @@ async function load() {
   }
   pool.sort(() => Math.random() - 0.5);
   pool.unshift(...leaders);   // na frente: entram sempre e são desenhados
-  $('ghostLabel').textContent = net.online()
+  if (PORTAL) $('ghostLabel').textContent = real.length >= 5 ? t('{n} fantasmas na caverna hoje', { n: real.length }) : '';
+  else $('ghostLabel').textContent = net.online()
     ? (real.length >= 5 ? t('{n} fantasmas na caverna hoje', { n: real.length }) : t('Seja um dos primeiros fantasmas de hoje'))
       + (leaders.length ? ' · ' + tn(leaders.length, '{n} líder da semana', '{n} líderes da semana') : '')
     : t('{n} fantasmas (modo demo)', { n: pool.length });
@@ -401,7 +409,8 @@ async function load() {
   refreshCurve();
   await bootDone;
   await assentar();
-  show('start');
+  if (PORTAL && !introRuns) arm();   // no portal, quem nunca jogou cai direto na lagoa, com o guia na tela
+  else show('start');
   hideLoading();
 }
 
@@ -445,7 +454,8 @@ const SHOP_NOTES = {
   badge: 'O emblema aparece ao lado do seu nome no ranking. A coroa 👑 é só do 1º da semana!',
 };
 function renderSkins() {
-  const tab = TABS[shopTab], kind = tab.kind, list = tab.list, using = tab.get();
+  const tab = TABS[shopTab], kind = tab.kind, using = tab.get();
+  const list = PORTAL ? tab.list.filter((s) => !s.season) : tab.list;   // no portal não há ranking, nem prêmio dele
   if (!shopSel || shopSel.kind !== kind) shopSel = { kind, id: using };
   for (const b of document.querySelectorAll('#shopTabs .tab')) b.classList.toggle('on', b.dataset.tab === shopTab);
   $('shopCoins').textContent = coins;
@@ -484,7 +494,7 @@ function renderSkins() {
   else if (it.season) { btn.textContent = t('Só no pódio'); btn.disabled = true; }
   else if (coins >= it.price) { btn.textContent = t('Comprar · {n} moedas', { n: it.price }); btn.className = 'buy gold'; }
   else { btn.textContent = t('Faltam {n} moedas', { n: it.price - coins }); btn.disabled = true; }
-  $('shopNote').textContent = it.season && !has ? seasonText(it) + ' — ' + t('não está à venda.') : t(SHOP_NOTES[kind]);
+  $('shopNote').textContent = it.season && !has ? seasonText(it) + ' — ' + t('não está à venda.') : PORTAL ? '' : t(SHOP_NOTES[kind]);
   if ((kind === 'color' || kind === 'badge') && !nick) $('shopNote').textContent += ' ' + t('(Escolha um apelido no Ranking para aparecer.)');
   // vídeo por moedas (poucas vezes por dia)
   const used = Number(localStorage.getItem(shopAdKey()) || 0);
@@ -796,7 +806,7 @@ async function maybeInterstitial(rewardedThisRun) {
   adLog.since++; saveAdLog();
   if (compras.semAnuncios()) return;
   if (!ads.interstitialsOn() || rewardedThisRun || run.convite) return;   // nunca convite e anúncio juntos: fica para a próxima
-  if (store.plays < 3 || adLog.n >= 10 || adLog.since < 2 || Date.now() - adLog.last < 60000) return;
+  if (!PORTAL && (store.plays < 3 || adLog.n >= 10 || adLog.since < 2 || Date.now() - adLog.last < 60000)) return;   // no portal, quem controla o intervalo é o SDK
   adLog.n++; noteAdShown();
   track('interstitial_show', { attempt: store.plays, today_n: adLog.n });
   state = 'ad'; show(null);
@@ -913,6 +923,7 @@ function goalText(d, n) {
   if (n >= STARS.length) return t('As 3 estrelas de hoje são suas!');
   return t('Faltaram {m} m para a {n}ª estrela', { m: STARS[n] - d, n: n + 1 });
 }
+let overT0 = 0;
 function showOver() {
   const d = run.distance, best = Math.max(store.best, d), stars = starsOf(best);
   const sk = streakInfo(true).current;
@@ -932,7 +943,7 @@ function showOver() {
   $('reviveRow').style.display = canRevive() ? 'flex' : 'none';
   mostrarConvite(d);
   mostrarPergunta();
-  show('over');
+  show('over'); overT0 = performance.now();
   if (!run.ofertas) {   // uma vez por corrida
     run.ofertas = true;
     if (canRevive()) track('ad_offer', { onde: 'resultado' });
@@ -1097,7 +1108,7 @@ if (LN) {
 // Botão fixo no menu e, de vez em quando, um convite no resultado (a regra está em src/mais.js).
 const IOS = ads.native ? window.Capacitor.getPlatform() === 'ios'
   : /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const OUTROS = jogosDaLoja(IOS);
+const OUTROS = PORTAL ? [] : jogosDaLoja(IOS);   // portais não deixam divulgar outros jogos nem lojas
 const FRASES = {
   capiblocks: t('Encaixe blocos, faça combos e desafie os amigos'),
   capifind: t('Ache as capivaras usando só a lógica'),
@@ -1126,7 +1137,7 @@ function cartaoJogo(j, onde, botao) {
   return d;
 }
 $('maisLista').append(...OUTROS.map((j) => cartaoJogo(j, 'menu', t('Baixar'))));
-$('maisRedes').append(...REDES.map((r) => linkFora(r.name, r.url, `${t('Siga o Capi')}: ${r.name}`, () => track('mais_jogos_toque', { jogo: r.id, onde: 'menu' }))));
+if (!PORTAL) $('maisRedes').append(...REDES.map((r) => linkFora(r.name, r.url, `${t('Siga o Capi')}: ${r.name}`, () => track('mais_jogos_toque', { jogo: r.id, onde: 'menu' }))));
 if (!OUTROS.length) {   // nenhum jogo nesta loja: só as redes
   $('maisBtn').textContent = $('maisTitulo').textContent = t('Siga o Capi');
   $('maisSiga').hidden = true;
@@ -1219,7 +1230,7 @@ async function sendDouble(r) {
 async function toMenu() {
   if (state !== 'dead') return;
   finalizeRun();
-  await maybeInterstitial(run.revives.length > 0);
+  if (!PORTAL) await maybeInterstitial(run.revives.length > 0);   // a CrazyGames não aceita anúncio em botão de menu
   refreshCurve();
   newRun();
   updateBest();
@@ -1308,7 +1319,7 @@ function share() {
 }
 
 // anúncio tem som próprio: a música para enquanto ele passa
-async function withAdAudio(fn) { musicPause(true); try { return await fn(); } finally { musicPause(false); } }
+async function withAdAudio(fn) { if (PORTAL) return fn(); musicPause(true); try { return await fn(); } finally { musicPause(false); } }
 function fakeAd(seconds, why) {
   return new Promise((resolve) => {
     $('adWhy').textContent = why;
@@ -2267,7 +2278,7 @@ function loop(now) {
   if (particles.length > 700) particles.splice(0, particles.length - 700);
   if (soundReady) {
     const gm = state === 'playing' || state === 'countdown' || state === 'armed' || state === 'dead';
-    musica.mode = state === 'loading' || state === 'ad' ? 'off' : gm ? 'game' : 'menu';
+    musica.mode = state === 'loading' || (state === 'ad' && !PORTAL) ? 'off' : gm ? 'game' : 'menu';
     musica.intensity = player && gm ? Math.min(1, meters(player.x) / 1500) : 0;
     musica.key = player && gm ? phaseIndex(player.x) : 0;
     musica.slow = !!(run && run.slow > 0 && state === 'playing');
@@ -2293,6 +2304,7 @@ function loop(now) {
 // ---------- entrada ----------
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
+  if (PORTAL) window.focus();   // dentro do iframe, sem o foco o teclado não chega ao jogo
   input.down = true;
   if (state === 'armed') launch();
 });
@@ -2305,6 +2317,7 @@ window.addEventListener('keydown', (e) => {
   if (e.target && e.target.tagName === 'INPUT') return;
   e.preventDefault();
   if (e.repeat) return;
+  if (PORTAL && state === 'dead' && cur === 'over') { if (performance.now() - overT0 > 700) $('againBtn').click(); return; }   // teclado: joga de novo
   input.down = true;
   if (state === 'ready' && cur === 'start') arm();
   else if (state === 'armed') launch();
@@ -2318,7 +2331,7 @@ window.addEventListener('pagehide', () => { if (state === 'dead') finalizeRun();
 
 // som: o navegador só libera depois do primeiro toque; todo botão faz um clique
 let soundReady = false;   // o navegador só deixa tocar depois do primeiro toque
-document.addEventListener('pointerdown', () => { unlock(); soundReady = true; }, { capture: true });
+for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => { unlock(); soundReady = true; }, { capture: true });
 document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('button');
   const el = b || (e.target.closest && e.target.closest('a'));

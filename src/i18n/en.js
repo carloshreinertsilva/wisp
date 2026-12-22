@@ -280,6 +280,7 @@ export const en = {
   "Prêmio do {n}º lugar da semana": "Prize for #{n} of the week",
   "{n} líder da semana": "{n} leader of the week",
   "{n} líderes da semana": "{n} leaders of the week",
+  "Busque as <b>3 estrelas do dia</b>: 200 m, 400 m e a chegada, aos 800 m. Dali em diante, bata o seu recorde.": "Go for the <b>3 stars of the day</b>: 200 m, 400 m and the finish at 800 m. From there on, beat your own record.",
   "🏆 {p}º lugar no ranking! Liberado: {itens}": "🏆 #{p} in the ranking! Unlocked: {itens}",
   "O rastro aparece atrás do seu Wisp e, se você estiver entre os líderes da semana, no seu fantasma.": "The trail follows your Wisp and, if you're among the week's leaders, your ghost too.",
   "O emblema aparece ao lado do seu nome no ranking. A coroa 👑 é só do 1º da semana!": "The badge shows next to your name in the ranking. The crown 👑 belongs only to the week's #1!",
