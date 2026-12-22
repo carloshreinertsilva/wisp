@@ -7,8 +7,8 @@ const AQUI = 'capiwisp';
 // null = ainda não está naquela loja, e o jogo não aparece nela.
 export const JOGOS = [
   { id: 'capiblocks', name: 'CapiBlocks', android: 'com.capiblocks.app', ios: null },
-  { id: 'capifind', name: 'CapiFind!', android: 'com.capifind.app', ios: null },
-  { id: 'capihard', name: 'CapiHard', android: null, ios: null }, // com.capihard.app, quando sair na Play Store
+  { id: 'capifind', name: 'CapiFind!', android: 'com.capifind.app', ios: '6845125037' },
+  { id: 'capihard', name: 'CapiHard', android: 'com.capihard.app', ios: '6845837345' },
 ];
 export const REDES = [
   { id: 'instagram', name: 'Instagram', url: 'https://www.instagram.com/playcapigames/' },
