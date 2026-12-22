@@ -6,6 +6,12 @@ export const GEN_VERSION = 1;  // versão das cavernas antigas (até V2_FROM)
 // A partir de V2_FROM as cavernas mudam de jeito a cada trecho (versão 2). Antes disso, tudo igual.
 export const V2_FROM = '2027-01-01';
 export const genVersion = (dayKey) => (dayKey >= V2_FROM ? 2 : 1);
+// Regra da corrida (vai para o servidor como "versão"): 1 e 2 são as corridas antigas, com o mesmo número da
+// caverna. A 3 é a largada protegida: a caverna do dia continua a mesma, mas a corrida começa mais devagar e,
+// até PROT_M metros, encostar na margem ou num obstáculo faz quicar em vez de bater; e o cristal vale moedas.
+// Fantasmas de regras diferentes não se misturam (o servidor separa pela versão).
+export const RUN_VERSION = 3;
+export const PROT_M = 100;
 export const H = 600;          // altura do mundo
 export const SEG = 24;         // largura de cada segmento da caverna
 export const R = 11;           // raio do bonequinho
@@ -16,6 +22,8 @@ export const FPS = 60;
 const GRAVITY = 0.42;
 const THRUST = 0.42;
 const MAX_VY = 6.5;
+const START_SLOW = 1;           // quanto a largada é mais lenta (some aos poucos até PROT_M)
+const BOUNCE = 4;               // impulso ao quicar na margem
 export const REVIVE_INV = 90;  // quadros de invencibilidade após reviver
 
 export function mulberry32(a) {
@@ -47,11 +55,13 @@ export const CAVE_STYLES = [
 ];
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+export const PROT_X = START_X + PROT_M * 20;
 export const meters = (x) => Math.max(0, Math.floor((x - START_X) / 20));
 
 export class Cave {
-  constructor(dayKey) {
+  constructor(dayKey, rule = RUN_VERSION) {
     this.v = genVersion(dayKey);
+    this.rule = rule;            // regra da corrida (não muda o desenho da caverna)
     this.seed = hashStr(`fase-do-dia:v${this.v}:${dayKey}`);
     this.srng = mulberry32(hashStr(`wisp-trechos:v2:${dayKey}`)); this.styles = [];
     this.rng = mulberry32(this.seed);
@@ -167,10 +177,18 @@ export class Runner {
     this.cave = cave; this.f = 0; this.x = START_X; this.y = H / 2;
     this.vy = 0; this.hold = false; this.inv = 0;
     this.pw = pw; this.pk = 0; this.mini = 0; this.ev = null; this.took = [];
+    this.bump = 0;               // quicou neste quadro: 1 margem, 2 obstáculo
+    this.goal = null;            // desviando de um obstáculo: altura do vão
   }
-  speed() { return 4 + Math.min(4, (this.x - START_X) / 9000); }
+  speed() {
+    const v = 4 + Math.min(4, (this.x - START_X) / 9000);
+    return this.isProtected() ? v - START_SLOW * (1 - (this.x - START_X) / (PROT_X - START_X)) : v;
+  }
+  isProtected() { return this.cave.rule >= 3 && this.x < PROT_X; }
   // avança um quadro; devolve true se bateu
   step() {
+    this.bump = 0;
+    if (this.goal !== null) return this.dodge();
     this.vy = clamp(this.vy + (this.hold ? -THRUST : GRAVITY), -MAX_VY, MAX_VY);
     this.y += this.vy;
     this.x += this.speed();
@@ -179,7 +197,35 @@ export class Runner {
     if (this.mini > 0) this.mini--;
     if (this.pw) this.grab();
     if (this.inv > 0) { this.inv--; return false; }
+    if (this.isProtected()) { this.bounce(); return false; }
     return this.cave.hits(this.x, this.y, this.mini > 0 ? R * MINI_K : R);
+  }
+  // trecho protegido: a margem devolve a capi para dentro; o obstáculo a segura e ela escorrega até o vão
+  bounce() {
+    const cv = this.cave, x = this.x;
+    cv.ensure(Math.floor((x + R) / SEG) + 4);
+    for (let k = cv.firstObsFrom(x - R); k < cv.obs.length; k++) {
+      const o = cv.obs[k];
+      if (o.x > x + R) break;
+      if (o.top ? this.y - R >= o.tip : this.y + R <= o.tip) continue;
+      const t = o.top ? o.tip : cv.topAt(o.x), b = o.top ? cv.botAt(o.x) : o.tip;
+      this.goal = (t + b) / 2; this.bump = 2; this.vy = 0;
+      if (o.x - R - 2 < this.x) this.x = Math.max(START_X, o.x - R - 2);
+      return;
+    }
+    let t = -1e9, b = 1e9;
+    for (const sx of [x - R * 0.7, x, x + R * 0.7]) { t = Math.max(t, cv.topAt(sx)); b = Math.min(b, cv.botAt(sx)); }
+    if (this.y < t + R) { this.y = t + R; this.vy = BOUNCE; this.bump = 1; }
+    else if (this.y > b - R) { this.y = b - R; this.vy = -BOUNCE; this.bump = 1; }
+  }
+  // parado na frente do obstáculo, vai até a altura do vão (nunca bate)
+  dodge() {
+    this.f++; this.ev = null;
+    if (this.mini > 0) this.mini--;
+    const d = this.goal - this.y;
+    this.y += clamp(d, -8, 8); this.vy = 0;
+    if (d <= 8 && d >= -8) this.goal = null;
+    return false;
   }
   grab() {
     const L = this.pw.list, reach = R + POWER_R;
@@ -267,7 +313,8 @@ export function makeBot(cave, seed, maxF = FPS * 150) {
 // ---------- coletáveis ----------
 // Moedas (para a loja) e cristais de XP (somam pontos no ranking). As posições vêm de um sorteio
 // próprio do dia, separado do da caverna: a caverna, os fantasmas e o ranking antigo não mudam.
-export const ITEM_XP = 10;
+export const ITEM_XP = 10;         // regras 1 e 2: pontos por cristal
+export const GEM_COINS = 5;        // regra 3: o ranking é só distância e o cristal vale moedas
 export const ITEM_R = 10;          // raio de coleta somado ao do jogador
 export class Items {
   constructor(cave, dayKey) {

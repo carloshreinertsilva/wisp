@@ -137,12 +137,7 @@
     -webkit-text-stroke:8px var(--ink); paint-order:stroke fill; text-shadow:0 7px 0 var(--violet-d), 0 0 40px rgba(160,130,255,.5); }
   .big small { font-size:.42em; color:var(--muted); margin-left:6px; -webkit-text-stroke:5px var(--ink); }
   .pct { font-family:var(--display); font-size:22px; letter-spacing:.02em; color:var(--accent); min-height:28px; text-shadow:0 2px 0 var(--ink); }
-  .bar { display:flex; justify-content:center; gap:5px; margin:14px 0 6px; min-height:24px; }
-  .bar i { width:22px; height:22px; border-radius:7px; border:3px solid var(--ink); opacity:0; animation:pop .35s cubic-bezier(.2,.9,.3,1.4) forwards;
-    box-shadow:inset 0 2px 0 rgba(255,255,255,.35); }
-  .bar .g { background:linear-gradient(180deg, #8ff7c6, #2fc884); }
-  .bar .x { background:linear-gradient(180deg, #ffb37a, #ff5a3d); }
-  .bar .e { background:#2a1f45; box-shadow:none; }
+
   #overBest.rec { font-family:var(--display); color:var(--accent); font-size:18px; letter-spacing:.03em; }
   .row { display:flex; gap:12px; justify-content:center; margin-top:18px; flex-wrap:wrap; }
   button { font-family:var(--display); font-weight:400; font-size:19px; letter-spacing:.04em; border:4px solid var(--ink); border-radius:18px; padding:12px 18px 11px; cursor:pointer;
@@ -152,8 +147,13 @@
   button.primary { background:linear-gradient(180deg, #fff1a8 0%, #ffd34d 45%, #f6b81c 100%); color:#3a2400; }
   button.ghost { background:linear-gradient(180deg, #4d3a86, #33245e); color:var(--fg); box-shadow:inset 0 3px 0 rgba(255,255,255,.16), 0 6px 0 var(--ink); }
   button.ghost:active { box-shadow:inset 0 3px 0 rgba(255,255,255,.16), 0 1px 0 var(--ink); }
-  .breakline { font-family:var(--display); font-size:17px; color:var(--muted); margin:-4px 0 4px; letter-spacing:.02em; }
-  .breakline .xp { color:#f0b3ff; }
+  .stars { display:flex; justify-content:center; gap:14px; margin:12px 0 4px; }
+  .stars span { display:flex; flex-direction:column; align-items:center; gap:2px; font-size:13px; font-weight:600; color:var(--muted); text-shadow:0 2px 0 var(--ink); }
+  .stars i { font-style:normal; font-size:34px; line-height:1; color:rgba(255,255,255,.28); -webkit-text-stroke:5px var(--ink); paint-order:stroke fill; }
+  .stars .on { color:#fff; } .stars .on i { color:#ffd34d; }
+  .title-mid .stars { margin-top:24px; } #rank h2 { font-size:26px; }
+  #overGoal { font-size:19px; min-height:0; } #overGoal, .week { text-wrap:balance; }
+  .week { font-size:16px; font-weight:600; margin:2px 0 6px; } .week b { color:#ffd34d; } .week:empty { display:none; }
   .coinline { font-size:15px; color:var(--muted); margin-top:6px; display:flex; align-items:center; justify-content:center; gap:6px; }
   .coinline:empty { display:none; }
   .coinline b { font-family:var(--display); color:#ffd34d; font-size:19px; font-weight:400; }
@@ -279,7 +279,7 @@
   /* com o convite, o resultado fica mais compacto para caber sem rolar */
   #over .card:has(#convite:not([hidden]), #lembra:not([hidden])) { padding:16px 18px 14px; }
   #over .card:has(#convite:not([hidden]), #lembra:not([hidden])) .big { font-size:64px; margin:4px 0; }
-  #over .card:has(#convite:not([hidden]), #lembra:not([hidden])) .bar:empty { display:none; }
+
   #over .card:has(#convite:not([hidden]), #lembra:not([hidden])) .pct { font-size:19px; min-height:0; }
   #over .card:has(#convite:not([hidden]), #lembra:not([hidden])) .row { margin-top:12px; flex-wrap:nowrap; }
   #over .card:has(#convite:not([hidden]), #lembra:not([hidden])) .row button:not(.link) { font-size:16px; padding:10px 8px 9px; }
@@ -310,7 +310,7 @@
   html.capi .meta span { text-shadow:0 2px 0 var(--ink), 0 0 8px rgba(30,20,8,.7); }
   html.capi .card { background:linear-gradient(180deg, #a06b3c 0%, #74471f 100%); }
   html.capi button.ghost { background:linear-gradient(180deg, #5aa84a, #3a7a30); }
-  html.capi .bar .e, html.capi .wallet, html.capi .ctimer { background:#5a3618; }
+  html.capi .wallet, html.capi .ctimer { background:#5a3618; }
   html.capi #shopPrev, html.capi .skin.trailsw { background:radial-gradient(ellipse at 60% 50%, #4fc3d9, #1f7fa8 75%); }
   html.capi .big { text-shadow:0 7px 0 var(--violet-d), 0 0 30px rgba(255,210,140,.45); }
   /* ---------- celular virado de lado ---------- */
@@ -345,7 +345,7 @@
     #over .card { width:min(660px, 100%); }
     .duas { display:grid; grid-template-columns:1fr 1fr; gap:22px; align-items:center; }
     .duas .big { font-size:72px; margin:4px 0; }
-    .duas .bar { margin:8px 0 4px; min-height:0; }
+    .title-mid .stars { margin:12px 0 0; } .stars i { font-size:26px; }
     .duas .row { margin-top:10px; }
     .duas .row.slim { margin-top:6px; }
     .duas > :last-child > .row:not(.slim) button { flex:1 1 100%; padding:10px 14px 9px; }
@@ -396,6 +396,7 @@
     </div>
     <p class="tagline" data-t>Uma caverna nova por dia. Você voa junto com os fantasmas de quem já jogou.</p>
     <button class="playbtn" id="playBtn" disabled><svg class="ico"><use href="#i-play"/></svg><span data-t>JOGAR</span></button>
+    <div class="stars" id="starsToday" role="img"></div>
     <div class="meta"><span id="ghostLabel">&nbsp;</span><span id="bestLabel"></span></div>
   </div>
   <div class="bottom">
@@ -413,11 +414,10 @@
 
 <div id="rank" class="screen dim">
   <div class="card">
-    <h2><svg class="ico" style="color:var(--accent)"><use href="#i-trophy"/></svg><span id="rankTitle" data-t>Ranking de hoje</span></h2>
-    <div class="tabs period" id="periodTabs"><button class="tab on" data-period="day" data-t>Hoje</button><button class="tab" data-period="week" data-t>Semana</button><button class="tab" data-period="season" data-t>Temporada</button><button class="tab" data-period="all" data-t>Recordes</button></div>
+    <h2><svg class="ico" style="color:var(--accent)"><use href="#i-trophy"/></svg><span id="rankTitle" data-t>Ranking da semana</span></h2>
+    <div class="tabs period" id="periodTabs"><button class="tab on" data-period="week" data-t>Semana</button><button class="tab" data-period="all" data-t>Geral</button></div>
     <div class="sub" id="rankDay"></div>
     <div class="seasoninfo" id="seasonInfo" hidden></div>
-    <div class="tabs small" id="scopeTabs"><button class="tab on" data-scope="all" data-t>Mundo</button><button class="tab" data-scope="country" id="countryTab" data-t>Meu país</button></div>
     <div id="nickBox" class="nickbox"></div>
     <ol class="list" id="rankList"></ol>
     <div class="row voltar"><button class="ghost" data-back data-t>Voltar</button></div>
@@ -456,13 +456,15 @@
     <h2 id="helpTitulo"><svg class="ico" style="color:#8fb8ff"><use href="#i-help"/></svg><span data-t>Como jogar</span></h2>
     <ol class="help">
       <li id="helpCtl" data-t><b>Segure</b> para ir à direita, <b>solte</b> para ir à esquerda. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.</li>
+      <li data-t><b>Até os 100 m você está protegido</b>: encostar na margem só faz quicar. Depois, bateu, acabou.</li>
+      <li data-t>Busque as <b>3 estrelas do dia</b>: 200 m, 400 m e a chegada, aos 800 m. Dali em diante, vale o ranking.</li>
       <li data-t>Uma caverna nova todo dia à meia-noite (Brasília), <b>igual para todo mundo</b>. A cada 150 m ela muda de fase.</li>
-      <li data-t>Pegue os <b>cristais</b> (cada um vale +10 XP no ranking) e as <b>moedas</b> (para a loja). Seus pontos são os metros + o XP.</li>
+      <li data-t>Pegue os <b>cristais</b> (cada um vale 5 moedas) e as <b>moedas</b>, para gastar na loja.</li>
       <li data-t>A cada 500 m aparece um <b>poder especial</b>: câmera lenta, encolher (passa nas frestas) ou ímã de moedas.</li>
-      <li data-t>Os fantasmas com nome são os <b>líderes da temporada</b>: a melhor corrida de hoje de cada um dos 10 primeiros do mês.</li>
+      <li data-t>Os fantasmas com nome são os <b>líderes da semana</b>: a melhor corrida de hoje de cada um dos 10 primeiros.</li>
       <li data-t>Os bonequinhos transparentes são <b>fantasmas</b> de quem já jogou hoje. Os ✕ marcam onde eles bateram.</li>
       <li data-t>O seu fantasma também aparece para os próximos jogadores. Capriche na skin!</li>
-      <li data-t>Escolha um apelido para entrar no ranking do dia e compartilhe seu resultado.</li>
+      <li data-t>O ranking vale a sua <b>maior distância</b>: um da semana, que recomeça toda segunda, e um geral. Troque seu nome quando quiser.</li>
     </ol>
     <div class="tabs langs" id="langs"></div>
     <button class="link" id="lembraBtn" hidden></button>
@@ -498,10 +500,10 @@
     <div>
     <div class="sub" id="overDay"></div>
     <div class="streakline" id="overStreak" style="display:none"></div>
-    <div class="big" id="overDist">0<small>pts</small></div>
-    <div class="breakline" id="overBreak"></div>
-    <div class="pct" id="overPct"></div>
-    <div class="bar" id="overBar"></div>
+    <div class="big" id="overDist">0<small>m</small></div>
+    <div class="stars" id="overStars" role="img"></div>
+    <div class="pct" id="overGoal"></div>
+    <div class="week" id="overWeek"></div>
     <div class="note" id="overNote"></div>
     <div class="sub" id="overBest"></div>
     <div class="coinline" id="overCoins"></div>
