@@ -3,6 +3,7 @@
 import { CONFIG } from '../config.js';
 import { t } from './i18n.js';
 import { track, medirCampanhas } from './analytics.js';
+import { PORTAL, temAnuncio, anuncio, jogo } from './portal.js';
 
 const Cap = window.Capacitor;
 export const native = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
@@ -56,6 +57,7 @@ async function loadRewarded() {
 let emPartida = false, telaPendente = false;
 export function partida(on) {
   emPartida = on;
+  if (PORTAL) jogo(on);
   if (!on && telaPendente) { telaPendente = false; loadInterstitial(); }
 }
 async function loadInterstitial() {
@@ -114,8 +116,8 @@ function medirAnuncio(tipo, onde, eventoAbriu) {
 }
 
 // Existe um vídeo de reviver pronto? (no site, sempre: é o anúncio simulado)
-export const rewardedAvailable = () => (native ? rewardedLoaded : !!CONFIG.adsDemo);
-export const interstitialsOn = () => (native ? ready : !!CONFIG.adsDemo);
+export const rewardedAvailable = () => (PORTAL ? temAnuncio() : native ? rewardedLoaded : !!CONFIG.adsDemo);
+export const interstitialsOn = () => (PORTAL ? temAnuncio() : native ? ready : !!CONFIG.adsDemo);
 
 function once(event, fn, plugin = AdMob) {
   // addListener pode devolver o "handle" direto ou uma Promise dele, conforme a versão do plugin.
@@ -144,6 +146,7 @@ function watchdog(showedEvent, finish) {
 
 // Mostra o vídeo com recompensa. Resolve true se a pessoa ganhou a recompensa (assistiu até o fim).
 export function showRewarded(fakeAd, onde) {
+  if (PORTAL) return anuncio('rewarded');
   if (!native) return fakeAd(3, t('Vídeo com recompensa: reviver')).then(() => true);
   if (!rewardedLoaded) return Promise.resolve(false);
   rewardedLoaded = false;
@@ -161,6 +164,7 @@ export function showRewarded(fakeAd, onde) {
 
 // Intersticial entre partidas. Sempre resolve (mostrando ou não).
 export function showInterstitial(fakeAd) {
+  if (PORTAL) return anuncio('midgame');
   if (!native) return fakeAd(2, t('Intersticial entre partidas'));
   if (!interstitialLoaded) { if (!falhas.tela) loadInterstitial(); return Promise.resolve(); }
   interstitialLoaded = false;

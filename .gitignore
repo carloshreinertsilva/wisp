@@ -20,3 +20,6 @@ ios/App/CapApp-SPM/symlinks/
 *.mobileprovision
 
 android-pacote/
+
+# versão para portais (scripts/build-crazygames.mjs)
+dist/

@@ -313,6 +313,8 @@
   html.capi .wallet, html.capi .ctimer { background:#5a3618; }
   html.capi #shopPrev, html.capi .skin.trailsw { background:radial-gradient(ellipse at 60% 50%, #4fc3d9, #1f7fa8 75%); }
   html.capi .big { text-shadow:0 7px 0 var(--violet-d), 0 0 30px rgba(255,210,140,.45); }
+  /* versão de portal (src/portal.js): sem ranking, divulgação nem links */
+  html.portal .so-app, html:not(.portal) .so-portal { display:none !important; }
   /* ---------- celular virado de lado ---------- */
   @media (orientation:landscape) and (max-height:560px) {
     .screen, #start { padding:10px max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
@@ -401,12 +403,12 @@
   </div>
   <div class="bottom">
     <nav class="dock">
-      <button data-go="rank"><span class="well c1"><svg class="ico"><use href="#i-trophy"/></svg></span><span data-t>Ranking</span></button>
+      <button class="so-app" data-go="rank"><span class="well c1"><svg class="ico"><use href="#i-trophy"/></svg></span><span data-t>Ranking</span></button>
       <button data-go="stats"><span class="well c2"><svg class="ico"><use href="#i-bars"/></svg></span><span data-t>Números</span></button>
       <button data-go="skinsScr"><span class="well c3"><svg class="ico"><use href="#i-palette"/></svg></span><span data-t>Loja</span></button>
       <button data-go="help"><span class="well c4"><svg class="ico"><use href="#i-help"/></svg></span><span data-t>Ajuda</span></button>
     </nav>
-    <button class="link" id="maisBtn" data-go="mais" data-t>Mais jogos</button>
+    <button class="link so-app" id="maisBtn" data-go="mais" data-t>Mais jogos</button>
     <button class="link" id="semAdsMenu" data-go="semAds" hidden data-t>Remover anúncios</button>
     <button class="link" id="adPrivacy" hidden data-t>Privacidade dos anúncios</button>
   </div>
@@ -442,7 +444,7 @@
     </div>
     <button class="semads" id="semAdsLoja" data-go="semAds" hidden><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 21 21 3"/></svg><span id="semAdsTxt" data-t>Remover anúncios</span><b id="semAdsPreco"></b></button>
     <canvas id="shopPrev"></canvas>
-    <div class="tabs" id="shopTabs"><button class="tab on" data-tab="skins" data-t>Skins</button><button class="tab" data-tab="trails" data-t>Rastros</button><button class="tab" data-tab="colors" data-t>Nome</button><button class="tab" data-tab="badges" data-t>Emblema</button></div>
+    <div class="tabs" id="shopTabs"><button class="tab on" data-tab="skins" data-t>Skins</button><button class="tab" data-tab="trails" data-t>Rastros</button><button class="tab so-app" data-tab="colors" data-t>Nome</button><button class="tab so-app" data-tab="badges" data-t>Emblema</button></div>
     <div class="skins" id="skins"></div>
     <div class="buyrow"><b id="skinName"></b><button id="buyBtn" class="buy"></button></div>
     <div class="sub small" id="shopNote"></div>
@@ -457,14 +459,15 @@
     <ol class="help">
       <li id="helpCtl" data-t><b>Segure</b> para ir à direita, <b>solte</b> para ir à esquerda. Você é o bonequinho com contorno branco e a etiqueta <b>VOCÊ</b>.</li>
       <li data-t><b>Até os 100 m você está protegido</b>: encostar na margem só faz quicar. Depois, bateu, acabou.</li>
-      <li data-t>Busque as <b>3 estrelas do dia</b>: 200 m, 400 m e a chegada, aos 800 m. Dali em diante, vale o ranking.</li>
+      <li class="so-app" data-t>Busque as <b>3 estrelas do dia</b>: 200 m, 400 m e a chegada, aos 800 m. Dali em diante, vale o ranking.</li>
+      <li class="so-portal" data-t>Busque as <b>3 estrelas do dia</b>: 200 m, 400 m e a chegada, aos 800 m. Dali em diante, bata o seu recorde.</li>
       <li data-t>Uma caverna nova todo dia à meia-noite (Brasília), <b>igual para todo mundo</b>. A cada 150 m ela muda de fase.</li>
       <li data-t>Pegue os <b>cristais</b> (cada um vale 5 moedas) e as <b>moedas</b>, para gastar na loja.</li>
       <li data-t>A cada 500 m aparece um <b>poder especial</b>: câmera lenta, encolher (passa nas frestas) ou ímã de moedas.</li>
-      <li data-t>Os fantasmas com nome são os <b>líderes da semana</b>: a melhor corrida de hoje de cada um dos 10 primeiros.</li>
+      <li class="so-app" data-t>Os fantasmas com nome são os <b>líderes da semana</b>: a melhor corrida de hoje de cada um dos 10 primeiros.</li>
       <li data-t>Os bonequinhos transparentes são <b>fantasmas</b> de quem já jogou hoje. Os ✕ marcam onde eles bateram.</li>
-      <li data-t>O seu fantasma também aparece para os próximos jogadores. Capriche na skin!</li>
-      <li data-t>O ranking vale a sua <b>maior distância</b>: um da semana, que recomeça toda segunda, e um geral. Troque seu nome quando quiser.</li>
+      <li class="so-app" data-t>O seu fantasma também aparece para os próximos jogadores. Capriche na skin!</li>
+      <li class="so-app" data-t>O ranking vale a sua <b>maior distância</b>: um da semana, que recomeça toda segunda, e um geral. Troque seu nome quando quiser.</li>
     </ol>
     <div class="tabs langs" id="langs"></div>
     <button class="link" id="lembraBtn" hidden></button>
@@ -511,11 +514,11 @@
     <div class="row" id="reviveRow"><button class="revive" id="reviveBtn" data-t>▶ Reviver (assistir vídeo)</button></div>
     <div class="row" id="doubleRow"><button class="double" id="doubleBtn" data-t>▶ Dobrar moedas (vídeo)</button></div>
     <div class="row">
-      <button class="primary" id="shareBtn" data-t>Compartilhar</button>
+      <button class="primary so-app" id="shareBtn" data-t>Compartilhar</button>
       <button class="ghost" id="againBtn" data-t>Jogar de novo</button>
     </div>
     <div class="row slim">
-      <button class="link" data-go="rank" data-t>Ranking</button>
+      <button class="link so-app" data-go="rank" data-t>Ranking</button>
       <button class="link" id="menuBtn" data-t>Menu</button>
     </div>
     <div id="lembra" hidden>

@@ -281,6 +281,7 @@ export const es = {
   "Prêmio do {n}º lugar da semana": "Premio del {n}º puesto de la semana",
   "{n} líder da semana": "{n} líder de la semana",
   "{n} líderes da semana": "{n} líderes de la semana",
+  "Busque as <b>3 estrelas do dia</b>: 200 m, 400 m e a chegada, aos 800 m. Dali em diante, bata o seu recorde.": "Busca las <b>3 estrellas del día</b>: 200 m, 400 m y la meta, a los 800 m. De ahí en adelante, supera tu récord.",
   "🏆 {p}º lugar no ranking! Liberado: {itens}": "🏆 ¡{p}º puesto en el ranking! Desbloqueado: {itens}",
   "O rastro aparece atrás do seu Wisp e, se você estiver entre os líderes da semana, no seu fantasma.": "El rastro aparece detrás de tu Wisp y, si estás entre los líderes de la semana, también en tu fantasma.",
   "O emblema aparece ao lado do seu nome no ranking. A coroa 👑 é só do 1º da semana!": "El emblema aparece junto a tu nombre en el ranking. ¡La corona 👑 es solo del 1º de la semana!",

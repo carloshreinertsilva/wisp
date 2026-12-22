@@ -1,7 +1,9 @@
 // Acesso ao Supabase via REST (PostgREST), sem dependências.
 import { CONFIG } from '../config.js';
+import { PORTAL } from './portal.js';
 
-export const online = () => !!(CONFIG.supabaseUrl && CONFIG.supabaseAnonKey);
+// na versão de portal o jogo só lê os filhotes do dia: nada do jogador é enviado
+export const online = () => !PORTAL && !!(CONFIG.supabaseUrl && CONFIG.supabaseAnonKey);
 
 async function rpc(name, body) {
   const res = await fetch(`${CONFIG.supabaseUrl}/rest/v1/rpc/${name}`, {

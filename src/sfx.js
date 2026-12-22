@@ -2,6 +2,13 @@
 let ac = null, master = null;
 let muted = localStorage.getItem('fdd:mute') === '1';
 const lastAt = {};
+// silêncio de fora (o portal pediu, ou há um anúncio tocando): não mexe na escolha do jogador
+const calados = new Set();
+const quieto = () => muted || calados.size > 0;
+export function calar(quem, sim) {
+  if (sim) calados.add(quem); else calados.delete(quem);
+  if (sim) for (const f of muteListeners) f(true);
+}
 
 function ctx() {
   if (!ac) {
@@ -15,10 +22,10 @@ function ctx() {
   return ac;
 }
 // o navegador só libera o som depois de um toque
-export function unlock() { if (!muted && ctx() && !chiados.size) { chiado(ac, 0.3); chiado(ac, 0.45); } }   // já deixa os chiados prontos
+export function unlock() { if (!quieto() && ctx() && !chiados.size) { chiado(ac, 0.3); chiado(ac, 0.45); } }   // já deixa os chiados prontos
 export const isMuted = () => muted;
 // para a música (src/music.js): o mesmo contexto de áudio e a saída geral
-export function audioOut() { return !muted && ctx() ? { ac, master } : null; }
+export function audioOut() { return !quieto() && ctx() ? { ac, master } : null; }
 export function setMuted(m) { muted = m; localStorage.setItem('fdd:mute', m ? '1' : '0'); if (!m) ctx(); for (const f of muteListeners) f(m); }
 export const muteListeners = [];
 // app em segundo plano: o som para de verdade (não fica gastando bateria nem soltando notas soltas); ao voltar, o primeiro som retoma
@@ -71,7 +78,7 @@ const SOUNDS = {
 };
 
 export function sfx(name, minGapMs = 0) {
-  if (muted || !SOUNDS[name]) return;
+  if (quieto() || !SOUNDS[name]) return;
   const now = performance.now();
   if (minGapMs && now - (lastAt[name] || 0) < minGapMs) return;
   lastAt[name] = now;
