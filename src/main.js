@@ -1167,7 +1167,7 @@ function cartaoJogo(j, onde, botao) {
 }
 $('maisLista').append(...OUTROS.map((j) => cartaoJogo(j, 'menu', t('Baixar'))));
 $('maisRedes').append(...REDES.map((r) => linkFora(r.name, r.url, `${t('Siga o Capi')}: ${r.name}`, () => track('mais_jogos_toque', { jogo: r.id, onde: 'menu' }))));
-if (!OUTROS.length) {   // iPhone, por enquanto: só as redes
+if (!OUTROS.length) {   // nenhum jogo nesta loja: só as redes
   $('maisBtn').textContent = $('maisTitulo').textContent = t('Siga o Capi');
   $('maisSiga').hidden = true;
 }
