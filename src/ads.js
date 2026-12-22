@@ -31,10 +31,23 @@ function tentarDepois(tipo, fn) {
   setTimeout(() => { if (!document.hidden) fn(); else document.addEventListener('visibilitychange', fn, { once: true }); }, Math.min(300, 15 * 2 ** n) * 1000);
 }
 
+// Por que o anúncio não carregou: o código do AdMob separa "sem anúncio para mostrar" (3, comum com pouco
+// tráfego) de erro de configuração (1: pedido inválido, como ID errado; 0: erro interno; 2: rede).
+// Só a primeira falha seguida de cada formato é contada; as novas tentativas não repetem o evento.
+function falhou(tipo, e) {
+  const codigo = e?.code ?? e?.data?.code;
+  track('ad_load_fail', {
+    tipo,
+    formato: tipo === 'premiado' ? 'recompensado' : 'intersticial',
+    codigo: codigo === undefined || codigo === null || codigo === '' ? 'sem_codigo' : String(codigo),
+    motivo: String(e?.message || e?.errorMessage || 'sem mensagem').slice(0, 100),
+  });
+}
+
 async function loadRewarded() {
   if (!ready || !ids?.rewarded) return;
   try { await AdMob.prepareRewardVideoAd({ adId: ids.rewarded, isTesting: testing }); rewardedLoaded = true; falhas.premiado = 0; log('reward pronto'); }
-  catch (e) { rewardedLoaded = false; log('reward não carregou', e?.message); if (!falhas.premiado) track('ad_load_fail', { tipo: 'premiado', motivo: e?.message }); tentarDepois('premiado', loadRewarded); }
+  catch (e) { rewardedLoaded = false; log('reward não carregou', e?.message); if (!falhas.premiado) falhou('premiado', e); tentarDepois('premiado', loadRewarded); }
 }
 // O anúncio de tela cheia só é mostrado entre partidas e nunca duas vezes seguidas, então não há pressa
 // para buscar o próximo. Buscar um anúncio monta uma página escondida e baixa vídeo/imagens: se isso
@@ -49,7 +62,7 @@ async function loadInterstitial() {
   if (!ready || !ids?.interstitial) return;
   if (emPartida) { telaPendente = true; return; }
   try { await AdMob.prepareInterstitial({ adId: ids.interstitial, isTesting: testing }); interstitialLoaded = true; falhas.tela = 0; }
-  catch (e) { interstitialLoaded = false; log('intersticial não carregou', e?.message); if (!falhas.tela) track('ad_load_fail', { tipo: 'tela_cheia', motivo: e?.message }); tentarDepois('tela', loadInterstitial); }
+  catch (e) { interstitialLoaded = false; log('intersticial não carregou', e?.message); if (!falhas.tela) falhou('tela_cheia', e); tentarDepois('tela', loadInterstitial); }
 }
 
 // Consentimento (Google UMP: Europa e onde a lei pedir) → permissão de rastreamento no iPhone → SDK.
