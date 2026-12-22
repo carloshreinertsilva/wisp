@@ -1,0 +1,37 @@
+diff --git a/node_modules/@capgo/native-purchases/ios/Sources/NativePurchasesPlugin/NativePurchasesPlugin.swift b/node_modules/@capgo/native-purchases/ios/Sources/NativePurchasesPlugin/NativePurchasesPlugin.swift
+index e2c7599..3a0b914 100644
+--- a/node_modules/@capgo/native-purchases/ios/Sources/NativePurchasesPlugin/NativePurchasesPlugin.swift
++++ b/node_modules/@capgo/native-purchases/ios/Sources/NativePurchasesPlugin/NativePurchasesPlugin.swift
+@@ -152,7 +152,7 @@ public class NativePurchasesPlugin: CAPPlugin, CAPBridgedPlugin {
+                     return
+                 }
+ 
+-                let result = try await product.purchase(options: purchaseOptions)
++                let result = try await self.startPurchase(product, options: purchaseOptions)
+                 NativePurchasesLog.debug("purchaseProduct flow finished with result type \(String(describing: result))")
+                 let shouldAutoFinish = self.autoFinishTransactions && autoAcknowledge
+                 await self.handlePurchaseResult(result, call: call, autoFinish: shouldAutoFinish)
+@@ -163,6 +163,23 @@ public class NativePurchasesPlugin: CAPPlugin, CAPBridgedPlugin {
+         }
+     }
+ 
++    /// iOS 27 needs to know where to show the payment sheet; without it the purchase can fail
++    /// with "Could not find a UI anchor".
++    @MainActor
++    private func startPurchase(
++        _ product: Product,
++        options: Set<Product.PurchaseOption>
++    ) async throws -> Product.PurchaseResult {
++        let viewController = self.bridge?.viewController
++        if #available(iOS 18.2, *), let viewController {
++            return try await product.purchase(confirmIn: viewController, options: options)
++        }
++        if #available(iOS 17.0, *), let scene = viewController?.view.window?.windowScene {
++            return try await product.purchase(confirmIn: scene, options: options)
++        }
++        return try await product.purchase(options: options)
++    }
++
+     @objc func restorePurchases(_ call: CAPPluginCall) {
+         NativePurchasesLog.debug("restorePurchases")
+         Task {
