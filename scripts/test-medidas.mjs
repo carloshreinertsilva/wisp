@@ -30,7 +30,7 @@ try {
     window.__fb = []; const ok = (v) => Promise.resolve(v);
     window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {
       AdMob: { requestConsentInfo: () => ok({ status: 'NOT_REQUIRED', canRequestAds: true }), initialize: () => ok(), addListener: ouvir,
-        prepareRewardVideoAd: () => ok(), prepareInterstitial: () => ok(), showRewardVideoAd: () => { anuncio('onRewardedVideoAd', true); return new Promise(() => {}); }, showInterstitial: () => { anuncio('interstitialAd'); return ok(); } },
+        prepareRewardVideoAd: () => ok(), prepareInterstitial: () => (window.__semTela = (window.__semTela || 0) + 1) === 1 ? Promise.reject(Object.assign(new Error('No fill.'), { code: '3' })) : ok(), showRewardVideoAd: () => { anuncio('onRewardedVideoAd', true); return new Promise(() => {}); }, showInterstitial: () => { anuncio('interstitialAd'); return ok(); } },
       FirebaseAnalytics: new Proxy({}, { get: (_, k) => (a) => { window.__fb.push([k, a]); return ok(); } }),
       LocalNotifications: { requestPermissions: () => ok({ display: 'granted' }), createChannel: () => ok(), cancel: () => ok(), schedule: (a) => { window.__ln.agenda = a.notifications; return ok(); }, addListener: ouvir },
     } };
@@ -80,7 +80,9 @@ try {
   assert.equal(n.filter((e) => e === 'primeira_partida').length, 1);
   console.log('receita', (await evs('ad_revenue'))[0], 'tempo', (await evs('tempo'))[0], 'fim', (await evs('run_end'))[0]);
   console.log('cliques', (await evs('clique')).map((c) => `${c.tela}/${c.botao}`).join(' '));
-  assert((await evs('ad_close')).every((a) => a.ganhou === '1')); assert.deepEqual(await evs('erro_js'), []);
+  assert((await evs('ad_close')).every((a) => a.ganhou === '1'));
+  // o primeiro intersticial não carrega (sem anúncio, código 3): conta uma vez, com o motivo
+  assert.deepEqual(await evs('ad_load_fail'), [{ tipo: 'tela_cheia', formato: 'intersticial', codigo: '3', motivo: 'No fill.' }]); assert.deepEqual(await evs('erro_js'), []);
   // dia seguinte: o lembrete chegou; tocado ou ignorado
   for (const toca of [true, false]) {
     await js(`(() => { const l = JSON.parse(localStorage.getItem('fdd:lembretes')); l.agenda = [{ tipo: 'amanha', quando: Date.now() - 1000 }]; localStorage.setItem('fdd:lembretes', JSON.stringify(l)); localStorage.setItem('fdd:inicio', '2026-01-01'); localStorage.removeItem('fdd:voltou'); })()`);

@@ -20,7 +20,7 @@ Com `?debug` ou no servidor local nada é enviado; com `?debug` os eventos ficam
 | Que telas veem? | `screen_view` | `screen_name` |
 | Quanto anúncio veem e por quanto tempo? | `ad_offer` → `ad_show` → `ad_close` | `tipo`, `onde`, `seconds`, `ganhou` |
 | Quanto o anúncio rendeu? | `ad_revenue` | `value`, `currency`, `tipo`, `onde`, `precisao` |
-| Faltou anúncio? | `ad_load_fail`, `ad_show_fail` | `tipo`, `motivo` |
+| Faltou anúncio? | `ad_load_fail`, `ad_show_fail` | `tipo`, `formato` (`recompensado`, `intersticial`), `codigo` (código do AdMob: 3 = sem anúncio para mostrar; 0, 1 e 2 = erro interno, pedido inválido e rede), `motivo` (até 100 letras) |
 | Tocaram no anúncio? | `anuncio_clique` | `tipo`, `onde` |
 | Aceitam o lembrete? | `lembretes_pergunta` → `lembretes` | `ligado`, `origem` |
 | Abrem pelo lembrete? | `lembrete_aberto`, `lembrete_ignorado` | `tipo` (`amanha`, `sequencia`, `volta3`, `volta7`) |
